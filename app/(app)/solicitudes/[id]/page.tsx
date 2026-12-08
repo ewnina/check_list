@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireSesion } from "@/lib/auth";
 import { EstadoBadge, EstadoFacturaBadge, EstadoServicioBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
 import { iniciarEvaluacion } from "../acciones";
@@ -11,8 +12,15 @@ import { crearServicio } from "@/app/(app)/servicios/acciones";
 
 const boton = "rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90";
 
-async function Detalle({ params }: { params: Promise<{ id: string }> }) {
+async function Detalle({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const { error } = await searchParams;
   const { supabase, perfil, esEmpleado } = await requireSesion();
   const esAdmin = perfil.rol === "admin";
   const esGestor = esAdmin || perfil.rol === "supervisor";
@@ -55,6 +63,8 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         migas={[{ texto: "Solicitudes", href: "/solicitudes" }, { texto: `#${s.id}` }]}
         acciones={<EstadoBadge estado={s.estado} />}
       />
+
+      <AvisoError mensaje={error} />
 
       <Card titulo="Datos de la solicitud">
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -143,7 +153,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         </Card>
       )}
 
-      {esEmpleado && (!!servicios?.length || (esGestor && !!facturasSinServicio.length)) && (
+      {esEmpleado && (
         <Card titulo="Servicio">
           <div className="flex flex-col gap-3">
             {servicios?.map((sv: any) => (
@@ -163,6 +173,18 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                   <button className={boton}>Iniciar servicio ({f.numero ?? `factura #${f.id}`})</button>
                 </form>
               ))}
+
+            {!servicios?.length && !(esGestor && facturasSinServicio.length) && (
+              <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
+                {!hayFacturaActiva
+                  ? "Para iniciar el servicio primero genera y emite la factura."
+                  : facturas?.some((f: any) => f.estado === "borrador")
+                    ? "La factura está en borrador: emítela (con subtotal mayor a cero) para poder iniciar el servicio."
+                    : !esGestor
+                      ? "Solo un administrador o supervisor puede iniciar el servicio."
+                      : "No hay una factura emitida o pagada sin servicio."}
+              </p>
+            )}
           </div>
         </Card>
       )}
@@ -170,10 +192,16 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function SolicitudPage({ params }: { params: Promise<{ id: string }> }) {
+export default function SolicitudPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
-      <Detalle params={params} />
+      <Detalle params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

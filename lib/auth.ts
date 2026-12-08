@@ -47,3 +47,8 @@ export function fallo(contexto: string, error: { message: string }): never {
   console.error(`[${contexto}]`, error.message);
   throw new Error("No se pudo completar la operación. Inténtalo de nuevo.");
 }
+
+/** Vuelve a la página con un aviso visible (los errores lanzados en server actions se ocultan en producción). */
+export function rechazar(ruta: string, mensaje: string): never {
+  redirect(`${ruta}?error=${encodeURIComponent(mensaje)}`);
+}

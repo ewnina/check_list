@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { EMPLEADOS, fallo, idDe, requireRol } from "@/lib/auth";
+import { EMPLEADOS, fallo, idDe, rechazar, requireRol } from "@/lib/auth";
 
 type Supabase = Awaited<ReturnType<typeof requireRol>>["supabase"];
 
@@ -112,17 +112,21 @@ export async function cambiarEstadoServicio(formData: FormData) {
     programado: ["en_curso"],
     en_curso: ["terminado"],
   };
-  if (!permitidas[s.estado]?.includes(nuevo)) throw new Error("Cambio de estado no permitido");
+  const ruta = `/servicios/${servicioId}`;
+  if (!permitidas[s.estado]?.includes(nuevo)) rechazar(ruta, "Cambio de estado no permitido");
 
   if (nuevo === "terminado") {
-    const { count } = await supabase
+    const { data: visitas, error: eVisitas } = await supabase
       .from("servicio_visitas")
-      .select("id", { count: "exact", head: true })
-      .eq("servicio_id", servicioId);
-    if (!count) throw new Error("Registra al menos una visita antes de finalizar");
-    if (!s.receptor_nombre || !s.receptor_firma_url) {
-      throw new Error("Falta el nombre y la firma del receptor del servicio");
+      .select("id")
+      .eq("servicio_id", servicioId)
+      .limit(1);
+    if (eVisitas) fallo("cambiarEstadoServicio/visitas", eVisitas);
+    if (!visitas?.length) rechazar(ruta, "Registra al menos una visita (fecha y turno) antes de finalizar.");
+    if (!s.receptor_nombre) {
+      rechazar(ruta, "Falta el nombre del receptor: escríbelo en Información general y pulsa Guardar.");
     }
+    if (!s.receptor_firma_url) rechazar(ruta, "Falta la firma del receptor: dibújala y pulsa Guardar firma.");
   }
 
   const { error } = await supabase.from("servicios").update({ estado: nuevo }).eq("id", servicioId);
@@ -217,14 +221,35 @@ export async function registrarAplicacion(formData: FormData) {
   const areaRaw = texto(formData, "area_id");
   if (areaRaw) await validarArea(supabase, Number(areaRaw), servicio.sede_id);
 
+  const producto = obligatorio(formData, "producto", "El producto");
+  let ingrediente = texto(formData, "ingrediente_activo");
+  let dosis = texto(formData, "dosis");
+  let metodo = texto(formData, "metodo");
+
+  // Si el producto está en el catálogo, completa lo que se haya dejado vacío.
+  if (!ingrediente || !dosis || !metodo) {
+    const { data: catalogo } = await supabase
+      .from("productos")
+      .select("ingrediente_activo, dosis_sugerida, metodo")
+      .ilike("nombre", producto.replace(/[%_\\]/g, (m) => "\\" + m))
+      .eq("activo", true)
+      .limit(1)
+      .maybeSingle();
+    if (catalogo) {
+      ingrediente ??= catalogo.ingrediente_activo;
+      dosis ??= catalogo.dosis_sugerida;
+      metodo ??= catalogo.metodo;
+    }
+  }
+
   const { error } = await supabase.from("aplicaciones").insert({
     visita_id: visitaId,
     area_id: areaRaw ? Number(areaRaw) : null,
-    producto: obligatorio(formData, "producto", "El producto"),
-    ingrediente_activo: texto(formData, "ingrediente_activo"),
-    dosis: texto(formData, "dosis"),
+    producto,
+    ingrediente_activo: ingrediente,
+    dosis,
     plaga_objetivo: texto(formData, "plaga_objetivo"),
-    metodo: texto(formData, "metodo"),
+    metodo,
   });
   if (error) fallo("registrarAplicacion", error);
   revalidar(servicio.id);

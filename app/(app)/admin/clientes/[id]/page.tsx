@@ -25,7 +25,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
 
   const { data: cliente } = await supabase
     .from("clientes")
-    .select("id, nombre, rnc, contacto, telefono, email, direccion")
+    .select("id, nombre, rnc, contacto, telefono, email, direccion, requiere_ncf, tipo_ncf")
     .eq("id", clienteId)
     .single();
   if (!cliente) notFound();

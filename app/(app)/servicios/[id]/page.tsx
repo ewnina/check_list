@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Trash2 } from "lucide-react";
 import { EMPLEADOS, requireRol } from "@/lib/auth";
 import { EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
+import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
 import {
@@ -35,8 +36,15 @@ function Borrar({ etiqueta }: { etiqueta: string }) {
   );
 }
 
-async function Detalle({ params }: { params: Promise<{ id: string }> }) {
+async function Detalle({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const { error } = await searchParams;
   const servicioId = Number(id);
   if (!Number.isInteger(servicioId)) notFound();
   const { supabase, perfil } = await requireRol(...EMPLEADOS);
@@ -51,7 +59,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
 
   const editable = s.estado !== "terminado";
 
-  const [{ data: personal }, { data: visitas }, { data: areas }, { data: empleados }] = await Promise.all([
+  const [{ data: personal }, { data: visitas }, { data: areas }, { data: empleados }, { data: plagas }, { data: productos }] = await Promise.all([
     supabase.from("servicio_personal").select("perfil_id, funcion, perfiles(nombre)").eq("servicio_id", s.id),
     supabase
       .from("servicio_visitas")
@@ -63,6 +71,8 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
       .order("id"),
     supabase.from("areas").select("id, nombre").eq("sede_id", s.sede_id ?? -1).order("nombre"),
     supabase.from("perfiles").select("id, nombre, rol").neq("rol", "cliente").order("nombre"),
+    supabase.from("plagas").select("nombre").eq("activa", true).order("nombre"),
+    supabase.from("productos").select("nombre, ingrediente_activo").eq("activo", true).order("nombre"),
   ]);
 
   const rutas: string[] = [];
@@ -86,6 +96,8 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         migas={[{ texto: "Servicios", href: "/servicios" }, { texto: `#${s.id}` }]}
         acciones={<EstadoServicioBadge estado={s.estado} />}
       />
+
+      <AvisoError mensaje={error} />
 
       {gestor && s.estado !== "terminado" && (
         <form action={cambiarEstadoServicio} className="flex flex-wrap items-center gap-3">
@@ -203,10 +215,20 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
               {editable && (
                 <form action={registrarAplicacion} className="grid gap-2 rounded bg-muted p-3 sm:grid-cols-3">
                   <input type="hidden" name="visita_id" value={v.id} />
-                  <input name="producto" required placeholder="Producto *" className={campo} />
+                  <input name="producto" required list={`productos-${v.id}`} placeholder="Producto *" className={campo} />
+                  <datalist id={`productos-${v.id}`}>
+                    {productos?.map((p: any) => (
+                      <option key={p.nombre} value={p.nombre}>{p.ingrediente_activo ?? ""}</option>
+                    ))}
+                  </datalist>
                   <input name="ingrediente_activo" placeholder="Ingrediente activo" className={campo} />
                   <input name="dosis" placeholder="Dosis" className={campo} />
-                  <input name="plaga_objetivo" placeholder="Plaga objetivo" className={campo} />
+                  <input name="plaga_objetivo" list={`plagas-${v.id}`} placeholder="Plaga objetivo" className={campo} />
+                  <datalist id={`plagas-${v.id}`}>
+                    {plagas?.map((p: any) => (
+                      <option key={p.nombre} value={p.nombre} />
+                    ))}
+                  </datalist>
                   <select name="metodo" className={campo} aria-label="Método">
                     <option value="">Método</option>
                     <option>Aspersión</option>
@@ -220,7 +242,12 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                       <option key={a.id} value={a.id}>{a.nombre}</option>
                     ))}
                   </select>
-                  <button className={`${botonSec} sm:col-span-3 sm:self-start`}>+ Producto</button>
+                  <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+                    <button className={`${botonSec} sm:self-start`}>+ Producto</button>
+                    <span className="text-xs text-muted-foreground">
+                      Si eliges un producto del catálogo, el ingrediente, la dosis y el método vacíos se completan solos.
+                    </span>
+                  </div>
                 </form>
               )}
             </section>
@@ -330,10 +357,16 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function ServicioPage({ params }: { params: Promise<{ id: string }> }) {
+export default function ServicioPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
-      <Detalle params={params} />
+      <Detalle params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

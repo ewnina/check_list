@@ -1,11 +1,14 @@
 import {
+  Bug,
   Building2,
   ClipboardCheck,
   ClipboardList,
+  FlaskConical,
   FileBarChart,
   LayoutDashboard,
   ListChecks,
   Receipt,
+  ScrollText,
   SprayCan,
   Users,
   type LucideIcon,
@@ -22,4 +25,7 @@ export const ICONOS: Record<IconoMenu, LucideIcon> = {
   clientes: Building2,
   usuarios: Users,
   catalogo: ListChecks,
+  ncf: ScrollText,
+  plagas: Bug,
+  productos: FlaskConical,
 };

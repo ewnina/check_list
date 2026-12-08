@@ -9,7 +9,10 @@ export type IconoMenu =
   | "reportes"
   | "clientes"
   | "usuarios"
-  | "catalogo";
+  | "catalogo"
+  | "ncf"
+  | "plagas"
+  | "productos";
 
 export type ItemMenu = {
   titulo: string;
@@ -32,6 +35,9 @@ export const MENU: ItemMenu[] = [
   { titulo: "Mis reportes", href: "/reportes", icono: "reportes", roles: ["cliente"] },
   { titulo: "Clientes y sedes", href: "/admin/clientes", icono: "clientes", roles: ["admin"] },
   { titulo: "Usuarios y roles", href: "/admin/usuarios", icono: "usuarios", roles: ["admin"] },
+  { titulo: "Catálogo de plagas", href: "/admin/plagas", icono: "plagas", roles: ["admin"] },
+  { titulo: "Catálogo de productos", href: "/admin/productos", icono: "productos", roles: ["admin"] },
+  { titulo: "Control de NCF", href: "/admin/ncf", icono: "ncf", roles: ["admin"] },
   { titulo: "Catálogo de checklist", href: "/admin/checklist", icono: "catalogo", roles: ["admin"] },
 ];
 

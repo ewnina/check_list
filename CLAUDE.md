@@ -122,7 +122,7 @@ Layout: sidebar oscuro a la izquierda (250px, colapsable a 72px y drawer en móv
 
 | Rol | Opciones |
 |---|---|
-| admin | Dashboard · Solicitudes · Evaluaciones · Facturas · Servicios · Reportes · Clientes y sedes · Usuarios y roles · Catálogo de checklist |
+| admin | Dashboard · Solicitudes · Evaluaciones · Facturas · Servicios · Reportes · Clientes y sedes · Usuarios y roles · Control de NCF · Catálogo de plagas · Catálogo de productos · Catálogo de checklist |
 | supervisor, tecnico | Dashboard · Solicitudes · Evaluaciones · Servicios · Reportes |
 | cliente | Dashboard · Mis solicitudes · Mis facturas · Mis reportes |
 
@@ -201,11 +201,14 @@ Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE
 - [x] **1. Solicitud**: crear, listar, ver detalle
 - [x] **2. Evaluación**: checklist por área, agregar áreas, guardar avance, finalizar
 - [x] **Layout empresarial AdminLTE + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`). Logo en `public/logo-cleanerfumi.png` y favicon en `app/icon.png`
-- [x] **3. Factura**: líneas desde las áreas evaluadas, ITBIS 18 %, número interno FAC-0001 (`migracion_factura_numero.sql`), estados borrador → emitida → pagada. Solo admin edita; pendiente probar en el navegador
+- [x] **3. Factura**: líneas desde las áreas evaluadas, ITBIS 18 %, número interno `FC-0000001` (`migracion_factura_numero.sql` + `migracion_ncf.sql`; las facturas viejas conservan `FAC-000X`), estados borrador → emitida → pagada. Solo admin edita; pendiente probar en el navegador
 - [x] **4. Servicio**: se inicia desde la solicitud con una factura emitida o pagada. Personal, visitas (fecha + turno), productos aplicados, hallazgos con fotos (bucket `evidencias`) y receptor con firma (`servicios.receptor_firma_url` guarda la ruta del bucket, no una URL). Al finalizar la solicitud pasa a `completada`. Pendiente probar en el navegador (`/servicios`)
 - [x] **5. Resumen al cliente**: `/reportes` y `/reportes/[id]` con el formato del reporte en papel, PDF descargable (`/reportes/[id]/pdf`, `@react-pdf/renderer`, `lib/pdf/`) e imprimible desde el navegador. El cliente solo ve servicios terminados de su empresa. El envío es manual: botón «Enviar por correo» (mailto con el enlace) y «Marcar como enviado» (`resumen_enviado_at`). Falta, si se quiere, envío automático con un proveedor de correo. Los nombres del personal salen de `nombres_servicio()` (`migracion_resumen.sql`)
 - [x] Panel de administración: clientes y sedes (con áreas), usuarios y roles (`migracion_perfiles_rol.sql`), catálogo de checklist
 - [x] Dashboard: solicitudes por estado, servicios y visitas del mes (empleados), últimas solicitudes
+- [x] **Catálogo de plagas** (`/admin/plagas`, `migracion_plagas.sql`): lista administrable que alimenta las casillas de la solicitud y la lista de sugerencias de `plaga_objetivo` en productos aplicados. `solicitudes.plagas` y `aplicaciones.plaga_objetivo` siguen siendo texto (se guarda el nombre)
+- [x] **Catálogo de productos** (`/admin/productos`, `migracion_productos.sql`): nombre, ingrediente activo, dosis sugerida, método y registro sanitario. Al registrar una aplicación con un producto del catálogo se completan los campos vacíos; `aplicaciones` sigue guardando texto. No se sembraron productos (las dosis las define la empresa)
+- [x] **Control de NCF** (`/admin/ncf`, `lib/ncf.ts`, `migracion_ncf.sql`): secuencias autorizadas por la DGII (tipo, rango, vencimiento) con alertas; el cliente tiene `requiere_ncf` y `tipo_ncf`; el NCF se asigna al emitir con `asignar_ncf()` (atómico, no se reutiliza ni al anular). Solo tipos B (no e-CF)
 - [x] Factura en PDF (`/facturas/[id]/pdf`): completar los datos fiscales de Cleanerfumi en `lib/pdf/empresa.ts` (RNC, dirección, teléfono, correo)
 - [x] Reportes: filtros por cliente y fechas, indicadores, rankings y exportación CSV (`lib/reportes.ts`)
 

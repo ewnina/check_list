@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { fallo, idDe, requireRol } from "@/lib/auth";
+import { TIPOS_FACTURA } from "@/lib/ncf";
 
 function texto(formData: FormData, campo: string) {
   return String(formData.get(campo) ?? "").trim() || null;
@@ -22,7 +23,12 @@ function datosCliente(formData: FormData) {
   const email = texto(formData, "email");
   if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new Error("Correo electrónico inválido");
 
+  const tipoNcf = String(formData.get("tipo_ncf") ?? "B01");
+  if (!(TIPOS_FACTURA as readonly string[]).includes(tipoNcf)) throw new Error("Tipo de comprobante inválido");
+
   return {
+    requiere_ncf: formData.get("requiere_ncf") === "on",
+    tipo_ncf: tipoNcf,
     nombre: obligatorio(formData, "nombre", "El nombre"),
     rnc,
     contacto: texto(formData, "contacto"),

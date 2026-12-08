@@ -13,7 +13,7 @@ const e = StyleSheet.create({
   empresa: { marginLeft: 12, justifyContent: "center" },
   empresaNombre: { fontSize: 16, fontFamily: "Helvetica-Bold" },
   muted: { color: GRIS },
-  titulo: { fontSize: 20, fontFamily: "Helvetica-Bold", color: AZUL, textAlign: "right" },
+  titulo: { fontSize: 15, fontFamily: "Helvetica-Bold", color: AZUL, textAlign: "right" },
   caja: { flexDirection: "row", justifyContent: "space-between", marginBottom: 18 },
   bloque: { width: "48%", padding: 10, borderWidth: 1, borderColor: BORDE, borderRadius: 3 },
   etiqueta: { fontSize: 8, color: GRIS, textTransform: "uppercase", marginBottom: 3 },
@@ -51,7 +51,18 @@ export type DatosFactura = {
   cliente: { nombre: string; rnc: string | null; direccion: string | null };
   sede: string | null;
   solicitudId: number;
+  ncf: string | null;
+  ncfVence: string | null;
+  ncfTipo: string | null;
   lineas: { descripcion: string; cantidad: number; precio: number; importe: number }[];
+};
+
+const TITULOS: Record<string, string> = {
+  B01: "FACTURA DE CRÉDITO FISCAL",
+  B02: "FACTURA DE CONSUMO",
+  B14: "FACTURA - RÉGIMEN ESPECIAL",
+  B15: "FACTURA GUBERNAMENTAL",
+  B16: "FACTURA DE EXPORTACIÓN",
 };
 
 export function FacturaPDF({ datos, logo }: { datos: DatosFactura; logo: Buffer | null }) {
@@ -73,9 +84,15 @@ export function FacturaPDF({ datos, logo }: { datos: DatosFactura; logo: Buffer 
             </View>
           </View>
           <View>
-            <Text style={e.titulo}>FACTURA</Text>
+            <Text style={e.titulo}>{(datos.ncfTipo && TITULOS[datos.ncfTipo]) || "FACTURA"}</Text>
             <Text style={{ textAlign: "right", fontFamily: "Helvetica-Bold" }}>{datos.numero ?? `#${datos.id}`}</Text>
             <Text style={{ textAlign: "right" }}>Fecha: {fechaCorta(datos.fecha)}</Text>
+            {datos.ncf ? (
+              <>
+                <Text style={{ textAlign: "right", marginTop: 4 }}>NCF: {datos.ncf}</Text>
+                <Text style={{ textAlign: "right", color: GRIS }}>Válido hasta: {fechaCorta(datos.ncfVence)}</Text>
+              </>
+            ) : null}
           </View>
         </View>
 

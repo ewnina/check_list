@@ -13,7 +13,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("id, numero, fecha, estado, subtotal, impuesto_pct, impuesto, total, solicitudes(id, clientes(nombre, rnc, direccion), sedes(nombre))")
+    .select("id, numero, fecha, estado, ncf, ncf_tipo, ncf_vence, subtotal, impuesto_pct, impuesto, total, solicitudes(id, clientes(nombre, rnc, direccion), sedes(nombre))")
     .eq("id", facturaId)
     .single();
   if (!f) notFound();
@@ -41,6 +41,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     },
     sede: sol?.sedes?.nombre ?? null,
     solicitudId: sol?.id,
+    ncf: f.ncf,
+    ncfVence: f.ncf_vence,
+    ncfTipo: f.ncf_tipo,
     lineas: (lineas ?? []).map((l: any) => ({
       descripcion: l.descripcion,
       cantidad: Number(l.cantidad),

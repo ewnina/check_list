@@ -84,6 +84,8 @@ Empresa que contrata el servicio (ej.: Barrick Pueblo Viejo).
 | `telefono` | text | sí | | |
 | `email` | text | sí | | |
 | `direccion` | text | sí | | |
+| `requiere_ncf` | boolean | no | `false` | El cliente exige comprobante fiscal |
+| `tipo_ncf` | text | no | `'B01'` | Tipo de comprobante por defecto |
 | `created_at` | timestamptz | sí | `now()` | |
 
 ### `sedes`
@@ -149,6 +151,37 @@ Datos de cada usuario de Supabase Auth. Se crea automáticamente al registrarse 
 
 ---
 
+### `plagas`
+Catálogo de plagas (`migracion_plagas.sql`). RLS: select para autenticados, escritura solo `es_admin()`.
+
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `nombre` | text | no | | Único |
+| `descripcion` | text | sí | | |
+| `activa` | boolean | no | `true` | Las inactivas no se ofrecen en los formularios |
+| `created_at` | timestamptz | sí | `now()` | |
+
+`solicitudes.plagas` y `aplicaciones.plaga_objetivo` guardan el nombre como texto, no una FK.
+
+### `productos`
+Catálogo de productos aplicados (`migracion_productos.sql`). RLS: select para autenticados, escritura solo `es_admin()`.
+
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `nombre` | text | no | | Único |
+| `ingrediente_activo` | text | sí | | |
+| `dosis_sugerida` | text | sí | | |
+| `metodo` | text | sí | | Aspersión, Nebulización, Cebo o Gel |
+| `registro_sanitario` | text | sí | | |
+| `activo` | boolean | no | `true` | |
+| `created_at` | timestamptz | sí | `now()` | |
+
+`aplicaciones` guarda `producto`, `ingrediente_activo`, `dosis` y `metodo` como texto (copiados del catálogo al registrar), no una FK.
+
+---
+
 ## 1. Solicitud
 
 ### `solicitudes`
@@ -206,11 +239,10 @@ Una fila por cada ítem del checklist en cada área.
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
 | `solicitud_id` | bigint | no | | FK → `solicitudes.id` |
-| `numero` | text | sí | `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | `security definer`. Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
-| `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
-| `proteger_cambio_rol()` | trigger function | Impide que un no-admin cambie `rol` o `cliente_id` en `perfiles` (migración `migracion_perfiles_rol.sql`) |
-| `trg_proteger_cambio_rol` | trigger | `before update on perfiles` → `proteger_cambio_rol()` |
-| `siguiente_numero_factura()` | Único; número interno correlativo `FAC-0001` (migración `migracion_factura_numero.sql`). El NCF se puede añadir después |
+| `numero` | text | sí | `siguiente_numero_factura()` | Único; número interno correlativo `FC-0000001` (`migracion_ncf.sql`; las anteriores quedaron como `FAC-000X`) |
+| `ncf_tipo` | text | sí | | Tipo de comprobante elegido (B01, B02, B14, B15, B16); se hereda de `clientes.tipo_ncf` si el cliente exige NCF |
+| `ncf` | text | sí | | Único. NCF asignado al emitir (ej. `B0100000001`); se conserva aunque la factura se anule |
+| `ncf_vence` | date | sí | | Vencimiento de la secuencia usada |
 | `fecha` | date | no | `current_date` | |
 | `subtotal` | numeric(12,2) | no | `0` | |
 | `impuesto_pct` | numeric(5,2) | no | `18` | ITBIS |
@@ -234,6 +266,21 @@ Una fila por cada ítem del checklist en cada área.
 > Hay que actualizar `facturas.subtotal` con la suma de `factura_lineas.importe` cada vez que cambien las líneas.
 
 ---
+
+### `ncf_secuencias`
+Secuencias de NCF autorizadas por la DGII. RLS: solo `es_admin()`.
+
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `tipo` | text | no | | B01, B02, B03, B04, B11–B17 |
+| `desde` / `hasta` | bigint | no | | Rango autorizado (1 a 99,999,999) |
+| `siguiente` | bigint | no | | Próximo número a usar (`hasta + 1` = agotada) |
+| `vence` | date | no | | Fecha de vencimiento |
+| `activa` | boolean | no | `true` | |
+| `created_at` | timestamptz | sí | `now()` | |
+
+El NCF completo es `tipo` + número con 8 dígitos (`B0100000001`).
 
 ## 4. Servicio (Reporte de visita)
 
@@ -339,7 +386,12 @@ Filas de la tabla *Informe servicios control de plagas*.
 | `al_crear_usuario` | trigger | `after insert on auth.users` → `crear_perfil()` |
 | `es_empleado()` | `boolean` | `true` si el rol del usuario actual no es `cliente` |
 | `mi_cliente()` | `bigint` | `cliente_id` del usuario actual |
-| `siguiente_numero_factura()` | `text` | Devuelve `FAC-0001`, `FAC-0002`... con la secuencia `factura_numero_seq` |
+| `siguiente_numero_factura()` | `text` | Devuelve `FC-0000001`, `FC-0000002`... con la secuencia `factura_numero_seq` (`migracion_ncf.sql`) |
+| `asignar_ncf(p_factura)` | `text` | Solo admin. Toma el siguiente número de una secuencia de NCF vigente (bloquea la fila), lo guarda en la factura y lo devuelve; es idempotente |
+| `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
+| `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
+| `proteger_cambio_rol()` | trigger function | Impide que un no-admin cambie `rol` o `cliente_id` en `perfiles` (`migracion_perfiles_rol.sql`) |
+| `trg_proteger_cambio_rol` | trigger | `before update on perfiles` → `proteger_cambio_rol()` |
 
 Todas son `security definer` con `search_path = public`.
 

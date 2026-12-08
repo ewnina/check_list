@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { fallo, idDe, requireRol } from "@/lib/auth";
+import { fallo, idDe, rechazar, requireRol } from "@/lib/auth";
+import { TIPOS_CON_RNC, TIPOS_FACTURA } from "@/lib/ncf";
 
 type Supabase = Awaited<ReturnType<typeof requireRol>>["supabase"];
 
@@ -30,12 +31,16 @@ export async function generarFactura(formData: FormData) {
   const { supabase } = await requireRol("admin");
   const solicitudId = idDe(formData, "solicitud_id");
 
-  const { data: solicitud } = await supabase
+  const { data: solicitud, error: eSolicitud } = await supabase
     .from("solicitudes")
-    .select("estado")
+    .select("estado, clientes(requiere_ncf, tipo_ncf)")
     .eq("id", solicitudId)
     .single();
-  if (solicitud?.estado !== "evaluada") throw new Error("La solicitud no está lista para facturar");
+  if (eSolicitud) fallo("generarFactura/solicitud", eSolicitud);
+  if (solicitud.estado !== "evaluada") {
+    rechazar(`/solicitudes/${solicitudId}`, "La solicitud no está lista para facturar: debe estar en estado Evaluada.");
+  }
+  const cliente: any = solicitud.clientes;
 
   const { data: existentes } = await supabase
     .from("facturas")
@@ -64,7 +69,7 @@ export async function generarFactura(formData: FormData) {
 
   const { data: factura, error } = await supabase
     .from("facturas")
-    .insert({ solicitud_id: solicitudId })
+    .insert({ solicitud_id: solicitudId, ncf_tipo: cliente?.requiere_ncf ? cliente.tipo_ncf : null })
     .select("id")
     .single();
   if (error) fallo("generarFactura", error);
@@ -144,6 +149,13 @@ export async function guardarFactura(formData: FormData) {
     if (error) fallo("guardarFactura/fecha", error);
   }
 
+  if (formData.has("ncf_tipo")) {
+    const tipo = String(formData.get("ncf_tipo") ?? "");
+    if (tipo && !(TIPOS_FACTURA as readonly string[]).includes(tipo)) throw new Error("Tipo de comprobante inválido");
+    const { error } = await supabase.from("facturas").update({ ncf_tipo: tipo || null }).eq("id", facturaId);
+    if (error) fallo("guardarFactura/ncf_tipo", error);
+  }
+
   await recalcularSubtotal(supabase, facturaId);
   revalidatePath(`/facturas/${facturaId}`);
 }
@@ -155,7 +167,7 @@ export async function cambiarEstadoFactura(formData: FormData) {
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("estado, subtotal, solicitud_id")
+    .select("estado, subtotal, solicitud_id, ncf_tipo, solicitudes(clientes(rnc))")
     .eq("id", facturaId)
     .single();
   if (!f) throw new Error("Factura no encontrada");
@@ -164,9 +176,21 @@ export async function cambiarEstadoFactura(formData: FormData) {
     borrador: ["emitida", "anulada"],
     emitida: ["pagada", "anulada"],
   };
-  if (!permitidas[f.estado]?.includes(nuevo)) throw new Error("Cambio de estado no permitido");
+  if (!permitidas[f.estado]?.includes(nuevo)) rechazar(`/facturas/${facturaId}`, "Cambio de estado no permitido");
   if (nuevo === "emitida" && Number(f.subtotal) <= 0) {
-    throw new Error("La factura debe tener un subtotal mayor a cero para emitirse");
+    rechazar(`/facturas/${facturaId}`, "La factura debe tener un subtotal mayor a cero para emitirse: asigna precios y pulsa Guardar cambios.");
+  }
+
+  if (nuevo === "emitida" && f.ncf_tipo) {
+    const rnc = (f.solicitudes as any)?.clientes?.rnc;
+    if (TIPOS_CON_RNC.includes(f.ncf_tipo) && !rnc) {
+      rechazar(`/facturas/${facturaId}`, "El comprobante elegido exige que el cliente tenga RNC: regístralo en Clientes y sedes.");
+    }
+    const { error: eNcf } = await supabase.rpc("asignar_ncf", { p_factura: facturaId });
+    if (eNcf) {
+      if (eNcf.code === "P0001") rechazar(`/facturas/${facturaId}`, eNcf.message);
+      fallo("cambiarEstadoFactura/ncf", eNcf);
+    }
   }
 
   const { error } = await supabase.from("facturas").update({ estado: nuevo }).eq("id", facturaId);

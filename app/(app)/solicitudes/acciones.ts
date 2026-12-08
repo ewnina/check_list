@@ -22,13 +22,19 @@ export async function crearSolicitud(formData: FormData) {
   const descripcion = String(formData.get("descripcion") ?? "").trim();
   if (!descripcion) throw new Error("La descripción es obligatoria");
 
+  const { data: catalogo } = await supabase.from("plagas").select("nombre").eq("activa", true);
+  const permitidas = new Set((catalogo ?? []).map((p: any) => p.nombre));
+  const marcadas = formData.getAll("plagas_cat").map(String).filter((n) => permitidas.has(n));
+  const otras = String(formData.get("plagas_otras") ?? "").trim().slice(0, 120);
+  const plagas = [...marcadas, ...(otras ? [otras] : [])].join(", ") || null;
+
   const { data, error } = await supabase
     .from("solicitudes")
     .insert({
       cliente_id: sede.cliente_id,
       sede_id: sede.id,
       descripcion,
-      plagas: String(formData.get("plagas") ?? "").trim() || null,
+      plagas,
       frecuencia: String(formData.get("frecuencia") ?? "") || null,
       fecha_preferida: String(formData.get("fecha_preferida") ?? "") || null,
     })

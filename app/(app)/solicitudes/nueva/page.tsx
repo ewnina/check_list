@@ -16,6 +16,12 @@ async function Formulario() {
     .select("id, nombre, clientes(nombre)")
     .order("nombre");
 
+  const { data: plagas } = await supabase
+    .from("plagas")
+    .select("id, nombre")
+    .eq("activa", true)
+    .order("nombre");
+
   if (!esEmpleado && !perfil.cliente_id) {
     return (
       <p className={aviso}>
@@ -54,10 +60,20 @@ async function Formulario() {
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-sm">
-        Plagas
-        <input name="plagas" className={campo} placeholder="Cucarachas, roedores, mosquitos..." />
-      </label>
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1">Plagas observadas</legend>
+        {!!plagas?.length && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {plagas.map((p: any) => (
+              <label key={p.id} className="flex items-center gap-2 rounded border bg-card px-3 py-2">
+                <input type="checkbox" name="plagas_cat" value={p.nombre} />
+                {p.nombre}
+              </label>
+            ))}
+          </div>
+        )}
+        <input name="plagas_otras" className={campo} placeholder="Otras plagas (opcional)" />
+      </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">

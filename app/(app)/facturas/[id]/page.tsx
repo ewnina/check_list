@@ -3,13 +3,22 @@ import { Suspense } from "react";
 import { Download } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { TIPOS_FACTURA, etiquetaNcf } from "@/lib/ncf";
+import { AvisoError } from "@/components/layout/aviso-error";
 import { ContentHeader } from "@/components/layout/content-header";
 import { guardarFactura, cambiarEstadoFactura } from "../acciones";
 
 const campo = "border rounded px-3 py-2 bg-card w-full";
 
-async function Detalle({ params }: { params: Promise<{ id: string }> }) {
+async function Detalle({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const { error } = await searchParams;
   const { supabase, perfil } = await requireSesion();
   const esAdmin = perfil.rol === "admin";
 
@@ -51,6 +60,8 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         }
       />
 
+      <AvisoError mensaje={error} />
+
       <form action={guardarFactura} className="flex flex-col gap-4">
         <input type="hidden" name="factura_id" value={f.id} />
 
@@ -62,6 +73,31 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
             <span>{fechaCorta(f.fecha)}</span>
           )}
         </label>
+
+        <div className="flex flex-wrap items-start gap-6 text-sm">
+          {editable ? (
+            <label className="flex max-w-72 flex-col gap-1">
+              Comprobante fiscal (NCF)
+              <select name="ncf_tipo" defaultValue={f.ncf_tipo ?? ""} className={campo}>
+                <option value="">Sin NCF</option>
+                {TIPOS_FACTURA.map((t) => (
+                  <option key={t} value={t}>{etiquetaNcf(t)}</option>
+                ))}
+              </select>
+              <span className="text-xs text-muted-foreground">El NCF se asigna al emitir la factura.</span>
+            </label>
+          ) : (
+            f.ncf_tipo &&
+            !f.ncf && <p className="text-muted-foreground">Tipo de comprobante: {etiquetaNcf(f.ncf_tipo)}</p>
+          )}
+          {f.ncf && (
+            <div>
+              <p className="text-muted-foreground">NCF ({etiquetaNcf(f.ncf_tipo ?? f.ncf.slice(0, 3))})</p>
+              <p className="font-mono text-base font-medium">{f.ncf}</p>
+              <p className="text-xs text-muted-foreground">Válido hasta {fechaCorta(f.ncf_vence)}</p>
+            </div>
+          )}
+        </div>
 
         <div className="divide-y rounded bg-card text-sm shadow-card">
           <div className="hidden grid-cols-[1fr_6rem_9rem_9rem_auto] gap-2 bg-muted px-3 py-2 font-semibold sm:grid">
@@ -204,10 +240,16 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function FacturaPage({ params }: { params: Promise<{ id: string }> }) {
+export default function FacturaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando factura...</p>}>
-      <Detalle params={params} />
+      <Detalle params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
