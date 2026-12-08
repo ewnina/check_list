@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -28,7 +29,7 @@ async function eliminar(formData: FormData) {
   revalidatePath("/tareas");
 }
 
-export default async function TareasPage() {
+async function ListaTareas() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/auth/login");
@@ -41,13 +42,10 @@ export default async function TareasPage() {
   const hechas = tareas?.filter((t) => t.completada).length ?? 0;
 
   return (
-    <main className="max-w-lg mx-auto p-6 flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold">Mi checklist</h1>
-        <p className="text-sm text-muted-foreground">
-          {hechas} de {tareas?.length ?? 0} completadas
-        </p>
-      </div>
+    <>
+      <p className="text-sm text-muted-foreground">
+        {hechas} de {tareas?.length ?? 0} completadas
+      </p>
 
       <form action={agregar} className="flex gap-2">
         <input
@@ -84,6 +82,17 @@ export default async function TareasPage() {
           <p className="text-muted-foreground text-sm">No hay tareas todavía.</p>
         )}
       </ul>
+    </>
+  );
+}
+
+export default function TareasPage() {
+  return (
+    <main className="max-w-lg mx-auto p-6 flex flex-col gap-6">
+      <h1 className="text-2xl font-bold">Mi checklist</h1>
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando tareas...</p>}>
+        <ListaTareas />
+      </Suspense>
     </main>
   );
 }
