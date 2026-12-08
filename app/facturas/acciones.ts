@@ -1,0 +1,181 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+function numero(valor: FormDataEntryValue | number | null, minimo = 0) {
+  const n = Number(String(valor ?? "").replace(",", "."));
+  if (!Number.isFinite(n) || n < minimo) throw new Error("Cantidad o precio inválido");
+  return n;
+}
+
+async function recalcularSubtotal(supabase: Supabase, facturaId: number) {
+  const { data, error } = await supabase
+    .from("factura_lineas")
+    .select("importe")
+    .eq("factura_id", facturaId);
+  if (error) throw new Error(error.message);
+  const subtotal = (data ?? []).reduce((suma, l) => suma + Number(l.importe), 0);
+  const { error: e2 } = await supabase
+    .from("facturas")
+    .update({ subtotal: Math.round(subtotal * 100) / 100 })
+    .eq("id", facturaId);
+  if (e2) throw new Error(e2.message);
+}
+
+export async function generarFactura(formData: FormData) {
+  const supabase = await createClient();
+  const solicitudId = Number(formData.get("solicitud_id"));
+
+  const { data: existentes } = await supabase
+    .from("facturas")
+    .select("id")
+    .eq("solicitud_id", solicitudId)
+    .neq("estado", "anulada");
+  if (existentes?.length) redirect(`/facturas/${existentes[0].id}`);
+
+  const { data: ev } = await supabase
+    .from("evaluaciones")
+    .select("id")
+    .eq("solicitud_id", solicitudId)
+    .eq("completada", true)
+    .order("id", { ascending: false })
+    .limit(1)
+    .single();
+  if (!ev) throw new Error("La solicitud no tiene una evaluación completada");
+
+  const { data: respuestas } = await supabase
+    .from("evaluacion_respuestas")
+    .select("area_id, areas(nombre)")
+    .eq("evaluacion_id", ev.id);
+
+  const areas = new Map<number, string>();
+  for (const r of (respuestas ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
+
+  const { data: factura, error } = await supabase
+    .from("facturas")
+    .insert({ solicitud_id: solicitudId })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+
+  if (areas.size) {
+    const { error: e2 } = await supabase.from("factura_lineas").insert(
+      [...areas].map(([area_id, nombre]) => ({
+        factura_id: factura.id,
+        area_id,
+        descripcion: `Servicio de control de plagas – ${nombre}`,
+        cantidad: 1,
+        precio_unitario: 0,
+      })),
+    );
+    if (e2) throw new Error(e2.message);
+  }
+
+  revalidatePath(`/solicitudes/${solicitudId}`);
+  redirect(`/facturas/${factura.id}`);
+}
+
+// Campos de línea: d_<id> (descripción), c_<id> (cantidad), p_<id> (precio). Botón "eliminar" lleva el id.
+export async function guardarFactura(formData: FormData) {
+  const supabase = await createClient();
+  const facturaId = Number(formData.get("factura_id"));
+
+  const { data: factura } = await supabase
+    .from("facturas")
+    .select("estado")
+    .eq("id", facturaId)
+    .single();
+  if (factura?.estado !== "borrador") throw new Error("Solo se puede editar una factura en borrador");
+
+  const eliminar = Number(formData.get("eliminar") ?? 0);
+
+  for (const [clave, valor] of formData.entries()) {
+    if (!clave.startsWith("d_")) continue;
+    const lineaId = Number(clave.slice(2));
+    if (lineaId === eliminar) continue;
+    const descripcion = String(valor).trim();
+    if (!descripcion) throw new Error("La descripción de una línea no puede estar vacía");
+    const { error } = await supabase
+      .from("factura_lineas")
+      .update({
+        descripcion,
+        cantidad: numero(formData.get(`c_${lineaId}`)),
+        precio_unitario: numero(formData.get(`p_${lineaId}`)),
+      })
+      .eq("id", lineaId)
+      .eq("factura_id", facturaId);
+    if (error) throw new Error(error.message);
+  }
+
+  if (eliminar) {
+    const { error } = await supabase
+      .from("factura_lineas")
+      .delete()
+      .eq("id", eliminar)
+      .eq("factura_id", facturaId);
+    if (error) throw new Error(error.message);
+  }
+
+  const nueva = String(formData.get("nueva_descripcion") ?? "").trim();
+  if (nueva) {
+    const { error } = await supabase.from("factura_lineas").insert({
+      factura_id: facturaId,
+      descripcion: nueva,
+      cantidad: numero(formData.get("nueva_cantidad") || 1),
+      precio_unitario: numero(formData.get("nuevo_precio") || 0),
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  const fecha = String(formData.get("fecha") ?? "");
+  if (fecha) {
+    const { error } = await supabase.from("facturas").update({ fecha }).eq("id", facturaId);
+    if (error) throw new Error(error.message);
+  }
+
+  await recalcularSubtotal(supabase, facturaId);
+  revalidatePath(`/facturas/${facturaId}`);
+}
+
+export async function cambiarEstadoFactura(formData: FormData) {
+  const supabase = await createClient();
+  const facturaId = Number(formData.get("factura_id"));
+  const nuevo = String(formData.get("estado"));
+
+  const { data: f } = await supabase
+    .from("facturas")
+    .select("estado, subtotal, solicitud_id")
+    .eq("id", facturaId)
+    .single();
+  if (!f) throw new Error("Factura no encontrada");
+
+  const permitidas: Record<string, string[]> = {
+    borrador: ["emitida", "anulada"],
+    emitida: ["pagada", "anulada"],
+  };
+  if (!permitidas[f.estado]?.includes(nuevo)) throw new Error("Cambio de estado no permitido");
+  if (nuevo === "emitida" && Number(f.subtotal) <= 0) {
+    throw new Error("La factura debe tener un subtotal mayor a cero para emitirse");
+  }
+
+  const { error } = await supabase.from("facturas").update({ estado: nuevo }).eq("id", facturaId);
+  if (error) throw new Error(error.message);
+
+  if (nuevo === "emitida") {
+    await supabase.from("solicitudes").update({ estado: "facturada" }).eq("id", f.solicitud_id);
+  } else if (nuevo === "anulada") {
+    await supabase
+      .from("solicitudes")
+      .update({ estado: "evaluada" })
+      .eq("id", f.solicitud_id)
+      .eq("estado", "facturada");
+  }
+
+  revalidatePath(`/facturas/${facturaId}`);
+  revalidatePath(`/solicitudes/${f.solicitud_id}`);
+  revalidatePath("/solicitudes");
+}

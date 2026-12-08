@@ -1,0 +1,233 @@
+# Cleanerfumi – App de gestión de servicios de fumigación
+
+App web para una empresa de control de plagas. Cubre el ciclo completo:
+**Solicitud del cliente → Evaluación de áreas (checklist) → Factura → Servicio de fumigación → Resumen al cliente.**
+
+Se basa en dos formatos en papel de la empresa:
+- *CheckList de Inspección de áreas* (Word) → etapa de **evaluación**.
+- *Reporte de visita control de plagas Cleanerfumi* (PDF) → etapa de **servicio** y **resumen**.
+
+El primer cliente de demo es **Barrick Pueblo Viejo** (República Dominicana), con las sedes *Campamento Taino* y *3000*.
+
+## Stack
+
+- **Next.js 16** (App Router, TypeScript, Server Components y Server Actions), a partir de la plantilla `with-supabase`.
+- **Supabase**: Postgres, Auth (email y contraseña), Storage (bucket `evidencias`) y RLS.
+- **Tailwind CSS** y shadcn/ui (`components/ui`).
+- Deploy en **Vercel**, que publica solo con cada `git push` a `main`.
+- Desarrollo en Windows (`C:\Projects\check_list`).
+
+## Comandos
+
+```bash
+npm run dev      # http://localhost:3000
+npm run build    # SIEMPRE correrlo antes de hacer push: Vercel falla si el build falla
+npm run lint
+```
+
+Variables en `.env.local` (no se suben a git; en Vercel están en Environment Variables):
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+```
+
+## Reglas importantes
+
+### 1. `cacheComponents: true` está activo (next.config.ts)
+Todo lo que lea cookies, la sesión, `params`, `searchParams` o la base de datos **debe ir dentro de `<Suspense>`**. Si no, `next build` falla con *"uncached or runtime data during prerendering"*.
+
+Patrón obligatorio para cada página:
+```tsx
+async function Contenido({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { supabase, perfil, esEmpleado } = await getSesion();
+  // ...consultas y JSX
+}
+
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
+      <Contenido params={params} />
+    </Suspense>
+  );
+}
+```
+- El `export default` de la página **no** es async y no hace `await`.
+- `params` se pasa como promesa al componente interno.
+
+### 2. Cliente de Supabase
+- En el servidor usa `await createClient()` de `@/lib/supabase/server`, y créalo dentro de cada función, nunca en una variable global.
+- Para la sesión y el perfil usa `getSesion()` de `@/lib/fumi`. Devuelve `{ supabase, user, perfil, esEmpleado }` y redirige a `/auth/login` si no hay sesión.
+- Usa `@/lib/supabase/client` solo en componentes `"use client"`, por ejemplo para subir fotos desde el navegador.
+
+### 3. Mutaciones con Server Actions
+- Van en archivos `acciones.ts` con `"use server"`, por ejemplo `app/solicitudes/acciones.ts`.
+- Los formularios usan `<form action={accion}>` con `FormData`; no hace falta JavaScript de cliente.
+- Después de mutar, llama a `revalidatePath(...)` y, si corresponde, a `redirect(...)`.
+- Si hay error de Supabase, haz `throw new Error(error.message)`.
+
+### 4. Seguridad: toda la app protegida, en capas (obligatorio)
+Todo, salvo `/auth/*`, exige sesión. Cada capa se aplica aunque la anterior ya proteja:
+1. **proxy.ts** redirige a `/auth/login` a quien no tiene sesión.
+2. **Cada `page.tsx`** llama a `requireSesion()` o `requireRol(...)` de `@/lib/auth`, dentro del componente envuelto en `<Suspense>`. No confíes solo en el layout: los layouts no se vuelven a ejecutar al navegar entre páginas.
+3. **Cada server action** llama a `requireRol(...)` al inicio y valida en el servidor los IDs y la pertenencia (por ejemplo, que un cliente solo cree solicitudes para sedes de su `cliente_id`).
+4. **Rutas `/admin/*`**: solo rol `admin`, verificado en la página, no solo en el menú.
+5. **RLS** en la base de datos como última barrera. Toda tabla nueva lleva `enable row level security` y sus políticas.
+
+Reglas adicionales:
+- Usa `supabase.auth.getUser()` para validar contra el servidor, nunca solo `getSession()`.
+- **Nunca** uses la `service_role` key en el código ni en variables `NEXT_PUBLIC_*`.
+- No muestres al usuario errores internos de Supabase. Muestra un mensaje genérico y registra el detalle con `console.error`.
+
+### 5. Idioma, formato y estilo
+- Toda la interfaz, los nombres de tablas y columnas, las variables de dominio y los mensajes van en **español**.
+- Fechas visibles en formato `dd-mm-aaaa` (usa `fechaCorta()` de `@/lib/fumi`).
+- Moneda: pesos dominicanos (RD$). Impuesto: **ITBIS 18 %**.
+- Mobile first: técnicos y supervisores usan la app desde el celular en campo.
+- Solo modo claro.
+
+## Diseño: estilo AdminLTE 3
+
+Layout: sidebar oscuro a la izquierda (250px, colapsable a 72px y drawer en móvil), navbar blanco arriba, content header con título y breadcrumb, contenido gris claro con tarjetas blancas y footer.
+
+| Token | Color | Uso |
+|---|---|---|
+| primary | `#007bff` | Botones principales, ítem activo del menú, links |
+| secondary | `#6c757d` | Botones secundarios, texto secundario |
+| success | `#28a745` | Completada, Ok |
+| info | `#17a2b8` | En evaluación |
+| warning | `#ffc107` | Pendiente |
+| danger | `#dc3545` | No, errores, eliminar |
+| sidebar-bg | `#343a40` | Fondo del sidebar y del brand |
+| sidebar-text | `#c2c7d0` | Texto del menú |
+| sidebar-hover | `#494e53` | Hover del menú |
+| navbar-bg | `#ffffff` | Navbar, con borde inferior `#dee2e6` |
+| content-bg | `#f4f6f9` | Fondo del área de contenido |
+| card | `#ffffff` | Tarjetas, con sombra suave |
+| texto | `#212529` | Texto principal |
+
+- Usa las clases de Tailwind mapeadas a estos tokens (`bg-primary`, `text-muted-foreground`, etc.), nunca colores hex sueltos en los componentes.
+- Componentes reutilizables en `components/layout/`: `Sidebar`, `Navbar`, `ContentHeader`, `Card`, `SmallBox` (tarjeta de color con número grande e ícono).
+- Íconos de `lucide-react`.
+
+**Logo:** `public/logo-cleanerfumi.png` (descargado de https://www.cleanerfumi.com/logo_cleanerfumi.png). Va en:
+- El brand del sidebar
+- Las pantallas de login y registro
+- `app/icon.png` (favicon)
+- El encabezado del reporte para el cliente
+
+Úsalo siempre con `next/image` desde la copia local, con `alt="Cleanerfumi"`, y no alteres sus colores. Sobre el fondo oscuro del sidebar, ponlo dentro de un recuadro blanco si no se lee bien.
+
+## Menú por rol (`lib/menu.ts`)
+
+| Rol | Opciones |
+|---|---|
+| admin | Dashboard · Solicitudes · Evaluaciones · Facturas · Servicios · Reportes · Clientes y sedes · Usuarios y roles · Catálogo de checklist |
+| supervisor, tecnico | Dashboard · Solicitudes · Evaluaciones · Servicios · Reportes |
+| cliente | Dashboard · Mis solicitudes · Mis facturas · Mis reportes |
+
+El menú se define en un solo archivo de configuración con `{ titulo, href, icono, roles[] }`. Ocultar una opción del menú **no** sustituye la verificación de rol en la página.
+
+## Estructura
+
+Hoy (antes del layout empresarial):
+```
+app/
+  solicitudes/            # layout.tsx, acciones.ts, page.tsx, nueva/, [id]/
+  evaluaciones/[id]/      # checklist Ok / No / N/A por área
+  auth/...                # login, registro (de la plantilla)
+lib/
+  fumi.tsx                # getSesion(), ESTADOS, EstadoBadge, fechaCorta()
+  supabase/               # clientes server/client/proxy (de la plantilla)
+proxy.ts                  # refresca la sesión y redirige al login si no hay usuario
+```
+
+Objetivo (después del layout empresarial):
+```
+app/
+  page.tsx                # redirige a /dashboard
+  auth/...                # login y registro con estilo AdminLTE y logo
+  (app)/                  # TODO lo protegido
+    layout.tsx            # sidebar + navbar + footer
+    dashboard/            # small boxes por estado + últimas solicitudes
+    solicitudes/          # acciones.ts, page.tsx, nueva/, [id]/
+    evaluaciones/[id]/
+    facturas/  servicios/  reportes/
+    admin/                # clientes, usuarios, checklist (solo admin)
+    not-found.tsx  forbidden.tsx
+components/layout/        # Sidebar, Navbar, ContentHeader, Card, SmallBox
+lib/
+  auth.ts                 # requireSesion(), requireRol()
+  menu.ts                 # menú por rol
+  fumi.tsx                # ESTADOS, EstadoBadge, fechaCorta()
+public/logo-cleanerfumi.png
+```
+
+## Base de datos (Supabase)
+
+- **Documentación completa** de tablas, columnas, relaciones, RLS y Storage: `BASE_DE_DATOS.md`. Consúltala antes de escribir consultas o migraciones.
+- **Script de creación:** `esquema_fumigacion.sql`.
+- **Datos de demo** (cliente Barrick, sedes y áreas): `datos_demo.sql`.
+
+| Tabla | Para qué |
+|---|---|
+| `perfiles` | Uno por usuario de `auth.users` (se crea por trigger). `rol`: admin, supervisor, tecnico, cliente. `cliente_id` si es cliente |
+| `clientes`, `sedes`, `areas` | Empresa → sede (Campamento Taino) → áreas concretas (Cocina principal) |
+| `tipos_area`, `checklist_items` | Catálogo: 7 tipos de área con 5 ítems cada uno (del Word) |
+| `solicitudes` | Pedido del cliente. `estado` avanza por todo el flujo |
+| `evaluaciones`, `evaluacion_respuestas` | Inspección: `ok` es true / false / null (N/A) + observaciones. Único por (evaluacion, area, item) |
+| `facturas`, `factura_lineas` | `impuesto`, `total` e `importe` son columnas **generadas**: no se insertan |
+| `servicios` | Reporte de visita: frecuencia, receptor, firma |
+| `servicio_personal` | Supervisores y aplicadores del servicio |
+| `servicio_visitas` | Fechas y turno (`dia` / `noche`) de cada visita |
+| `aplicaciones` | Producto, ingrediente activo, dosis, plaga objetivo, método |
+| `hallazgos`, `hallazgo_fotos` | Filas del informe: área, hallazgo, recomendación, fotos en Storage |
+
+**Estados de `solicitudes.estado`:**
+`pendiente` → `en_evaluacion` → `evaluada` → `facturada` → `en_servicio` → `completada` (o `cancelada`)
+
+**RLS (versión demo):**
+- La función `es_empleado()` es verdadera para cualquier rol distinto de cliente. Los empleados pueden hacerlo todo.
+- La función `mi_cliente()` devuelve el `cliente_id` del usuario. Un cliente solo ve los datos de su empresa y solo puede **insertar** solicitudes.
+- Los clientes no ven las facturas en estado `borrador`.
+
+Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE_DATOS.md`. No modifiques tablas existentes sin avisar.
+
+**Pendiente de RLS:** los clientes no tienen política de select sobre `evaluacion_respuestas` ni sobre `servicio_personal`. Hay que agregarlas antes de la etapa 5.
+
+## Estado del proyecto
+
+- [x] Esquema de BD + RLS + checklist cargado
+- [x] **1. Solicitud**: crear, listar, ver detalle
+- [x] **2. Evaluación**: checklist por área, agregar áreas, guardar avance, finalizar
+- [ ] **Layout empresarial AdminLTE + logo + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`)
+- [ ] **3. Factura**: armar líneas desde las áreas evaluadas, ITBIS 18 %, número (NCF o interno, por definir), estados borrador → emitida → pagada
+- [ ] **4. Servicio**: asignar supervisores y aplicadores, registrar visitas (fecha + turno), productos aplicados, hallazgos con fotos (bucket `evidencias`), nombre y firma del receptor
+- [ ] **5. Resumen al cliente**: vista o PDF con el formato del "Reporte de visita control de plagas Cleanerfumi" (información general + tabla de hallazgos con fotos) y envío por email
+- [ ] Panel de administración: clientes, sedes, usuarios y roles
+- [ ] Dashboard: solicitudes por estado, servicios del mes
+
+## Formato del reporte para el resumen (etapa 5)
+
+**Información general:**
+- Cliente
+- Departamento
+- Personal receptor del servicio
+- Supervisores técnicos
+- Técnico aplicador
+- Fecha(s) del servicio
+- Frecuencia
+- Ubicación
+
+**Informe de servicios de control de plagas (tabla):**
+No. · Área observada · Fecha servicio · Turno (Día/Noche) · Hallazgos detectados durante el servicio técnico · Evidencia (imágenes) · Recomendaciones técnicas inmediatas · Supervisor técnico · Personal receptor del servicio
+
+## Al terminar cada tarea
+
+1. `npm run build` sin errores.
+2. Probar el flujo en `npm run dev` con un usuario admin y con un usuario cliente.
+3. Probar la seguridad:
+   - Sin sesión, cualquier ruta debe redirigir al login.
+   - Un cliente que escribe a mano una URL de admin o el ID de otra empresa no debe ver nada.
+4. Si hubo cambios de BD, dejar el `.sql` listo para ejecutarlo en el SQL Editor de Supabase y actualizar `BASE_DE_DATOS.md`.
+5. Marcar lo hecho en **Estado del proyecto**.

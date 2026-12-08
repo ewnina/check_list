@@ -1,5 +1,10 @@
 import type { Config } from "tailwindcss";
 
+const token = (nombre: string) => ({
+  DEFAULT: `hsl(var(--${nombre}))`,
+  foreground: `hsl(var(--${nombre}-foreground))`,
+});
+
 export default {
   darkMode: ["class"],
   content: [
@@ -13,49 +18,34 @@ export default {
       colors: {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
+        card: token("card"),
+        popover: token("popover"),
+        primary: token("primary"),
+        secondary: token("secondary"),
+        muted: token("muted"),
+        accent: token("accent"),
+        destructive: token("destructive"),
+        danger: token("destructive"),
+        success: token("success"),
+        info: token("info"),
+        warning: token("warning"),
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
-        chart: {
-          "1": "hsl(var(--chart-1))",
-          "2": "hsl(var(--chart-2))",
-          "3": "hsl(var(--chart-3))",
-          "4": "hsl(var(--chart-4))",
-          "5": "hsl(var(--chart-5))",
+        sidebar: {
+          bg: "hsl(var(--sidebar-bg))",
+          text: "hsl(var(--sidebar-text))",
+          hover: "hsl(var(--sidebar-hover))",
         },
+        navbar: "hsl(var(--navbar-bg))",
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+      },
+      boxShadow: {
+        card: "0 0 1px rgba(0,0,0,.125), 0 1px 3px rgba(0,0,0,.2)",
       },
     },
   },
