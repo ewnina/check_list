@@ -30,6 +30,7 @@ export function AppShell({ items, nombre, rol, children }: Props) {
         className={cn(
           "flex min-h-screen flex-col transition-[margin] duration-200",
           colapsado ? "lg:ml-[72px]" : "lg:ml-[250px]",
+          "print:ml-0",
         )}
       >
         <Navbar
@@ -41,7 +42,7 @@ export function AppShell({ items, nombre, rol, children }: Props) {
 
         <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4">{children}</main>
 
-        <footer className="border-t bg-navbar px-4 py-3 text-xs text-muted-foreground">
+        <footer className="border-t bg-navbar print:hidden px-4 py-3 text-xs text-muted-foreground">
           © {new Date().getFullYear()} Cleanerfumi · Control de plagas
         </footer>
       </div>

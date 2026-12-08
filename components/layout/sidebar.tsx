@@ -22,7 +22,7 @@ export function Sidebar({ items, colapsado, movilAbierto, onCerrar }: Props) {
     <>
       {movilAbierto && (
         <div
-          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden print:hidden"
           onClick={onCerrar}
           aria-hidden
         />
@@ -30,7 +30,7 @@ export function Sidebar({ items, colapsado, movilAbierto, onCerrar }: Props) {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[250px] flex-col bg-sidebar-bg text-sidebar-text transition-all duration-200",
+          "fixed inset-y-0 left-0 z-40 flex w-[250px] print:hidden flex-col bg-sidebar-bg text-sidebar-text transition-all duration-200",
           colapsado ? "lg:w-[72px]" : "lg:w-[250px]",
           movilAbierto ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         )}

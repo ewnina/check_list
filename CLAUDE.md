@@ -193,19 +193,20 @@ public/logo-cleanerfumi.png
 
 Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE_DATOS.md`. No modifiques tablas existentes sin avisar.
 
-**Pendiente de RLS:** los clientes no tienen política de select sobre `evaluacion_respuestas` ni sobre `servicio_personal`. Hay que agregarlas antes de la etapa 5.
+**RLS de clientes:** `migracion_servicio_rls.sql` agrega el select sobre `evaluacion_respuestas` y `servicio_personal`. Un cliente solo ve su propio `perfiles`; los nombres del personal de un servicio los obtiene con la función `nombres_servicio()` (`migracion_resumen.sql`).
 
 ## Estado del proyecto
 
 - [x] Esquema de BD + RLS + checklist cargado
 - [x] **1. Solicitud**: crear, listar, ver detalle
 - [x] **2. Evaluación**: checklist por área, agregar áreas, guardar avance, finalizar
-- [x] **Layout empresarial AdminLTE + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`). Falta colocar `public/logo-cleanerfumi.png` y `app/icon.png` (descarga manual)
+- [x] **Layout empresarial AdminLTE + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`). Logo en `public/logo-cleanerfumi.png` y favicon en `app/icon.png`
 - [x] **3. Factura**: líneas desde las áreas evaluadas, ITBIS 18 %, número interno FAC-0001 (`migracion_factura_numero.sql`), estados borrador → emitida → pagada. Solo admin edita; pendiente probar en el navegador
-- [ ] **4. Servicio**: asignar supervisores y aplicadores, registrar visitas (fecha + turno), productos aplicados, hallazgos con fotos (bucket `evidencias`), nombre y firma del receptor
-- [ ] **5. Resumen al cliente**: vista o PDF con el formato del "Reporte de visita control de plagas Cleanerfumi" (información general + tabla de hallazgos con fotos) y envío por email
-- [ ] Panel de administración: clientes, sedes, usuarios y roles
-- [ ] Dashboard: solicitudes por estado, servicios del mes
+- [x] **4. Servicio**: se inicia desde la solicitud con una factura emitida o pagada. Personal, visitas (fecha + turno), productos aplicados, hallazgos con fotos (bucket `evidencias`) y receptor con firma (`servicios.receptor_firma_url` guarda la ruta del bucket, no una URL). Al finalizar la solicitud pasa a `completada`. Pendiente probar en el navegador (`/servicios`)
+- [x] **5. Resumen al cliente**: `/reportes` y `/reportes/[id]` con el formato del reporte en papel, imprimible a PDF desde el navegador. El cliente solo ve servicios terminados de su empresa. El envío es manual: botón «Enviar por correo» (mailto con el enlace) y «Marcar como enviado» (`resumen_enviado_at`). Falta, si se quiere, envío automático con un proveedor de correo. Los nombres del personal salen de `nombres_servicio()` (`migracion_resumen.sql`)
+- [x] Panel de administración: clientes y sedes (con áreas), usuarios y roles (`migracion_perfiles_rol.sql`), catálogo de checklist
+- [x] Dashboard: solicitudes por estado, servicios y visitas del mes (empleados), últimas solicitudes
+- [x] Reportes: filtros por cliente y fechas, indicadores, rankings y exportación CSV (`lib/reportes.ts`)
 
 ## Formato del reporte para el resumen (etapa 5)
 

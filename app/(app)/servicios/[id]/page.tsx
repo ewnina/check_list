@@ -1,0 +1,339 @@
+/* eslint-disable @next/next/no-img-element */
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Trash2 } from "lucide-react";
+import { EMPLEADOS, requireRol } from "@/lib/auth";
+import { EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
+import { Card } from "@/components/layout/card";
+import { ContentHeader } from "@/components/layout/content-header";
+import {
+  agregarPersonal,
+  agregarVisita,
+  cambiarEstadoServicio,
+  eliminarAplicacion,
+  eliminarHallazgo,
+  eliminarVisita,
+  guardarReceptor,
+  quitarPersonal,
+  registrarAplicacion,
+  registrarHallazgo,
+} from "../acciones";
+import { Firma } from "./firma";
+import { SubirFotos } from "./subir-fotos";
+
+const campo = "border rounded px-3 py-2 bg-card w-full";
+const botonPrim = "rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90";
+const botonSec = "rounded border bg-card px-3 py-2 text-sm hover:bg-accent";
+const TURNOS: Record<string, string> = { dia: "Día", noche: "Noche" };
+const FUNCIONES: Record<string, string> = { supervisor: "Supervisor técnico", aplicador: "Técnico aplicador" };
+
+function Borrar({ etiqueta }: { etiqueta: string }) {
+  return (
+    <button className="text-danger hover:underline" aria-label={etiqueta} title={etiqueta}>
+      <Trash2 className="h-4 w-4" />
+    </button>
+  );
+}
+
+async function Detalle({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const servicioId = Number(id);
+  if (!Number.isInteger(servicioId)) notFound();
+  const { supabase, perfil } = await requireRol(...EMPLEADOS);
+  const gestor = perfil.rol === "admin" || perfil.rol === "supervisor";
+
+  const { data: s } = await supabase
+    .from("servicios")
+    .select("*, sedes(nombre), facturas(id, numero, solicitudes(id, clientes(nombre)))")
+    .eq("id", servicioId)
+    .single();
+  if (!s) notFound();
+
+  const editable = s.estado !== "terminado";
+
+  const [{ data: personal }, { data: visitas }, { data: areas }, { data: empleados }] = await Promise.all([
+    supabase.from("servicio_personal").select("perfil_id, funcion, perfiles(nombre)").eq("servicio_id", s.id),
+    supabase
+      .from("servicio_visitas")
+      .select(
+        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, areas(nombre), perfiles(nombre), hallazgo_fotos(id, storage_path))",
+      )
+      .eq("servicio_id", s.id)
+      .order("fecha")
+      .order("id"),
+    supabase.from("areas").select("id, nombre").eq("sede_id", s.sede_id ?? -1).order("nombre"),
+    supabase.from("perfiles").select("id, nombre, rol").neq("rol", "cliente").order("nombre"),
+  ]);
+
+  const rutas: string[] = [];
+  for (const v of (visitas ?? []) as any[])
+    for (const h of v.hallazgos ?? []) for (const f of h.hallazgo_fotos ?? []) rutas.push(f.storage_path);
+  if (s.receptor_firma_url) rutas.push(s.receptor_firma_url);
+
+  const urls = new Map<string, string>();
+  if (rutas.length) {
+    const { data: firmadas } = await supabase.storage.from("evidencias").createSignedUrls(rutas, 3600);
+    for (const f of firmadas ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl);
+  }
+
+  const sol = (s.facturas as any)?.solicitudes;
+
+  return (
+    <>
+      <ContentHeader
+        titulo={`Servicio #${s.id}`}
+        subtitulo={`${sol?.clientes?.nombre} — ${s.sedes?.nombre} · Factura ${(s.facturas as any)?.numero ?? "—"}`}
+        migas={[{ texto: "Servicios", href: "/servicios" }, { texto: `#${s.id}` }]}
+        acciones={<EstadoServicioBadge estado={s.estado} />}
+      />
+
+      {gestor && s.estado !== "terminado" && (
+        <form action={cambiarEstadoServicio} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="servicio_id" value={s.id} />
+          {s.estado === "programado" && (
+            <button name="estado" value="en_curso" className={botonPrim}>Iniciar servicio</button>
+          )}
+          {s.estado === "en_curso" && (
+            <button name="estado" value="terminado" className={botonPrim}>Finalizar servicio</button>
+          )}
+          <span className="text-xs text-muted-foreground">
+            Para finalizar se requiere al menos una visita, el nombre del receptor y su firma.
+          </span>
+        </form>
+      )}
+
+      {/* Información general */}
+      <Card titulo="Información general">
+        <form action={guardarReceptor} className="grid gap-3 text-sm sm:grid-cols-2">
+          <input type="hidden" name="servicio_id" value={s.id} />
+          <label className="flex flex-col gap-1">
+            Frecuencia
+            {editable ? (
+              <input name="frecuencia" defaultValue={s.frecuencia ?? ""} className={campo} />
+            ) : (
+              <span>{s.frecuencia ?? "—"}</span>
+            )}
+          </label>
+          <label className="flex flex-col gap-1">
+            Personal receptor del servicio
+            {editable ? (
+              <input name="receptor_nombre" defaultValue={s.receptor_nombre ?? ""} className={campo} />
+            ) : (
+              <span>{s.receptor_nombre ?? "—"}</span>
+            )}
+          </label>
+          {editable && (
+            <div className="sm:col-span-2">
+              <button className={botonSec}>Guardar</button>
+            </div>
+          )}
+        </form>
+      </Card>
+
+      {/* Personal */}
+      <Card titulo="Personal asignado">
+        <div className="flex flex-col gap-3 text-sm">
+          {personal?.map((p: any) => (
+            <form key={`${p.perfil_id}-${p.funcion}`} action={quitarPersonal} className="flex items-center justify-between gap-2 border-b py-1">
+              <input type="hidden" name="servicio_id" value={s.id} />
+              <input type="hidden" name="perfil_id" value={p.perfil_id} />
+              <input type="hidden" name="funcion" value={p.funcion} />
+              <span>
+                {p.perfiles?.nombre} <span className="text-xs text-muted-foreground">· {FUNCIONES[p.funcion]}</span>
+              </span>
+              {gestor && editable && <Borrar etiqueta="Quitar del servicio" />}
+            </form>
+          ))}
+          {!personal?.length && <p className="text-muted-foreground">Aún no hay personal asignado.</p>}
+
+          {gestor && editable && (
+            <form action={agregarPersonal} className="grid gap-2 rounded bg-muted p-3 sm:grid-cols-[1fr_1fr_auto]">
+              <input type="hidden" name="servicio_id" value={s.id} />
+              <select name="perfil_id" required className={campo} aria-label="Persona">
+                {empleados?.map((e: any) => (
+                  <option key={e.id} value={e.id}>{e.nombre}</option>
+                ))}
+              </select>
+              <select name="funcion" className={campo} aria-label="Función">
+                <option value="supervisor">Supervisor técnico</option>
+                <option value="aplicador">Técnico aplicador</option>
+              </select>
+              <button className={botonPrim}>Asignar</button>
+            </form>
+          )}
+        </div>
+      </Card>
+
+      {/* Visitas */}
+      {visitas?.map((v: any) => (
+        <Card
+          key={v.id}
+          titulo={`Visita del ${fechaCorta(v.fecha)} · ${TURNOS[v.turno]}`}
+          acciones={
+            editable && (
+              <form action={eliminarVisita}>
+                <input type="hidden" name="visita_id" value={v.id} />
+                <Borrar etiqueta="Eliminar visita" />
+              </form>
+            )
+          }
+        >
+          <div className="flex flex-col gap-5 text-sm">
+            {/* Aplicaciones */}
+            <section className="flex flex-col gap-2">
+              <h3 className="font-semibold">Productos aplicados</h3>
+              {v.aplicaciones?.map((a: any) => (
+                <form key={a.id} action={eliminarAplicacion} className="flex items-start justify-between gap-2 border-b py-1">
+                  <input type="hidden" name="visita_id" value={v.id} />
+                  <input type="hidden" name="aplicacion_id" value={a.id} />
+                  <span>
+                    <span className="font-medium">{a.producto}</span>
+                    {a.ingrediente_activo ? ` (${a.ingrediente_activo})` : ""}
+                    <span className="block text-xs text-muted-foreground">
+                      {[a.areas?.nombre, a.dosis && `Dosis: ${a.dosis}`, a.plaga_objetivo && `Plaga: ${a.plaga_objetivo}`, a.metodo]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  {editable && <Borrar etiqueta="Eliminar aplicación" />}
+                </form>
+              ))}
+              {!v.aplicaciones?.length && <p className="text-muted-foreground">Sin productos registrados.</p>}
+
+              {editable && (
+                <form action={registrarAplicacion} className="grid gap-2 rounded bg-muted p-3 sm:grid-cols-3">
+                  <input type="hidden" name="visita_id" value={v.id} />
+                  <input name="producto" required placeholder="Producto *" className={campo} />
+                  <input name="ingrediente_activo" placeholder="Ingrediente activo" className={campo} />
+                  <input name="dosis" placeholder="Dosis" className={campo} />
+                  <input name="plaga_objetivo" placeholder="Plaga objetivo" className={campo} />
+                  <select name="metodo" className={campo} aria-label="Método">
+                    <option value="">Método</option>
+                    <option>Aspersión</option>
+                    <option>Nebulización</option>
+                    <option>Cebo</option>
+                    <option>Gel</option>
+                  </select>
+                  <select name="area_id" className={campo} aria-label="Área">
+                    <option value="">Área (opcional)</option>
+                    {areas?.map((a: any) => (
+                      <option key={a.id} value={a.id}>{a.nombre}</option>
+                    ))}
+                  </select>
+                  <button className={`${botonSec} sm:col-span-3 sm:self-start`}>+ Producto</button>
+                </form>
+              )}
+            </section>
+
+            {/* Hallazgos */}
+            <section className="flex flex-col gap-3">
+              <h3 className="font-semibold">Hallazgos</h3>
+              {v.hallazgos?.map((h: any) => (
+                <div key={h.id} className="flex flex-col gap-2 rounded border p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">{h.areas?.nombre}</p>
+                      <p>{h.hallazgo}</p>
+                      {h.recomendacion && (
+                        <p className="text-muted-foreground">Recomendación: {h.recomendacion}</p>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        Supervisor: {h.perfiles?.nombre ?? "—"} · Receptor: {h.receptor_nombre ?? "—"}
+                      </p>
+                    </div>
+                    {editable && (
+                      <form action={eliminarHallazgo}>
+                        <input type="hidden" name="visita_id" value={v.id} />
+                        <input type="hidden" name="hallazgo_id" value={h.id} />
+                        <Borrar etiqueta="Eliminar hallazgo" />
+                      </form>
+                    )}
+                  </div>
+
+                  {!!h.hallazgo_fotos?.length && (
+                    <div className="flex flex-wrap gap-2">
+                      {h.hallazgo_fotos.map((f: any) => {
+                        const url = urls.get(f.storage_path);
+                        return url ? (
+                          <a key={f.id} href={url} target="_blank" rel="noreferrer">
+                            <img src={url} alt="Evidencia del hallazgo" className="h-24 w-24 rounded border object-cover" />
+                          </a>
+                        ) : null;
+                      })}
+                    </div>
+                  )}
+                  {editable && <SubirFotos servicioId={s.id} hallazgoId={h.id} />}
+                </div>
+              ))}
+              {!v.hallazgos?.length && <p className="text-muted-foreground">Sin hallazgos registrados.</p>}
+
+              {editable && (
+                <form action={registrarHallazgo} className="grid gap-2 rounded bg-muted p-3 sm:grid-cols-2">
+                  <input type="hidden" name="visita_id" value={v.id} />
+                  <select name="area_id" required className={campo} aria-label="Área observada">
+                    {areas?.map((a: any) => (
+                      <option key={a.id} value={a.id}>{a.nombre}</option>
+                    ))}
+                  </select>
+                  <select name="supervisor_id" defaultValue={perfil.id} className={campo} aria-label="Supervisor técnico">
+                    {empleados?.map((e: any) => (
+                      <option key={e.id} value={e.id}>{e.nombre}</option>
+                    ))}
+                  </select>
+                  <textarea name="hallazgo" required rows={2} placeholder="Hallazgo detectado *" className={`${campo} sm:col-span-2`} />
+                  <textarea name="recomendacion" rows={2} placeholder="Recomendación técnica inmediata" className={`${campo} sm:col-span-2`} />
+                  <input name="receptor_nombre" defaultValue={s.receptor_nombre ?? ""} placeholder="Personal receptor" className={campo} />
+                  <button className={`${botonSec} sm:self-start`}>+ Hallazgo</button>
+                </form>
+              )}
+              {editable && !areas?.length && (
+                <p className="text-xs text-warning-foreground">
+                  La sede no tiene áreas registradas: agrégalas en Clientes y sedes para registrar hallazgos.
+                </p>
+              )}
+            </section>
+          </div>
+        </Card>
+      ))}
+
+      {editable && (
+        <Card titulo="Agregar visita">
+          <form action={agregarVisita} className="grid gap-2 text-sm sm:grid-cols-[1fr_1fr_auto]">
+            <input type="hidden" name="servicio_id" value={s.id} />
+            <input type="date" name="fecha" required className={campo} aria-label="Fecha" />
+            <select name="turno" className={campo} aria-label="Turno">
+              <option value="dia">Día</option>
+              <option value="noche">Noche</option>
+            </select>
+            <button className={botonPrim}>+ Visita</button>
+          </form>
+        </Card>
+      )}
+
+      {/* Firma */}
+      <Card titulo="Firma del receptor del servicio">
+        <div className="flex flex-col gap-3 text-sm">
+          <p>
+            Receptor: <span className="font-medium">{s.receptor_nombre ?? "— (guárdalo en Información general)"}</span>
+          </p>
+          {s.receptor_firma_url && urls.get(s.receptor_firma_url) && (
+            <img
+              src={urls.get(s.receptor_firma_url)}
+              alt="Firma del receptor"
+              className="h-24 self-start rounded border bg-white"
+            />
+          )}
+          {editable && <Firma servicioId={s.id} />}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+export default function ServicioPage({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
+      <Detalle params={params} />
+    </Suspense>
+  );
+}

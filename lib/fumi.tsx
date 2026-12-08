@@ -33,6 +33,21 @@ export function EstadoFacturaBadge({ estado }: { estado: string }) {
   );
 }
 
+export const ESTADOS_SERVICIO: Record<string, { texto: string; color: string }> = {
+  programado: { texto: "Programado", color: "bg-warning text-warning-foreground" },
+  en_curso: { texto: "En curso", color: "bg-info text-info-foreground" },
+  terminado: { texto: "Terminado", color: "bg-success text-success-foreground" },
+};
+
+export function EstadoServicioBadge({ estado }: { estado: string }) {
+  const e = ESTADOS_SERVICIO[estado] ?? { texto: estado, color: "bg-muted text-foreground" };
+  return (
+    <span className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${e.color}`}>
+      {e.texto}
+    </span>
+  );
+}
+
 export function moneda(valor: number | string | null | undefined) {
   const n = Number(valor ?? 0);
   return `RD$ ${n.toLocaleString("es-DO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

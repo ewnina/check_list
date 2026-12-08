@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireSesion } from "@/lib/auth";
-import { EstadoBadge, EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { EstadoBadge, EstadoFacturaBadge, EstadoServicioBadge, fechaCorta, moneda } from "@/lib/fumi";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
 import { iniciarEvaluacion } from "../acciones";
 import { generarFactura } from "@/app/(app)/facturas/acciones";
+import { crearServicio } from "@/app/(app)/servicios/acciones";
 
 const boton = "rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90";
 
@@ -14,6 +15,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase, perfil, esEmpleado } = await requireSesion();
   const esAdmin = perfil.rol === "admin";
+  const esGestor = esAdmin || perfil.rol === "supervisor";
 
   const { data: s } = await supabase
     .from("solicitudes")
@@ -34,6 +36,16 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
     .eq("solicitud_id", s.id)
     .order("id");
   const hayFacturaActiva = !!facturas?.some((f: any) => f.estado !== "anulada");
+
+  const facturaIds = (facturas ?? []).map((f: any) => f.id);
+  const { data: servicios } = facturaIds.length
+    ? await supabase.from("servicios").select("id, estado, factura_id").in("factura_id", facturaIds)
+    : { data: [] as any[] };
+  const facturasSinServicio = (facturas ?? []).filter(
+    (f: any) =>
+      (f.estado === "emitida" || f.estado === "pagada") &&
+      !servicios?.some((sv: any) => sv.factura_id === f.id),
+  );
 
   return (
     <>
@@ -127,6 +139,30 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
             {!facturas?.length && !(esAdmin && s.estado === "evaluada") && (
               <p className="text-sm text-muted-foreground">Aún no hay facturas para esta solicitud.</p>
             )}
+          </div>
+        </Card>
+      )}
+
+      {esEmpleado && (!!servicios?.length || (esGestor && !!facturasSinServicio.length)) && (
+        <Card titulo="Servicio">
+          <div className="flex flex-col gap-3">
+            {servicios?.map((sv: any) => (
+              <Link
+                key={sv.id}
+                href={`/servicios/${sv.id}`}
+                className="flex items-center justify-between rounded border p-3 text-sm hover:bg-accent"
+              >
+                <span>Servicio #{sv.id}</span>
+                <EstadoServicioBadge estado={sv.estado} />
+              </Link>
+            ))}
+            {esGestor &&
+              facturasSinServicio.map((f: any) => (
+                <form key={f.id} action={crearServicio}>
+                  <input type="hidden" name="factura_id" value={f.id} />
+                  <button className={boton}>Iniciar servicio ({f.numero ?? `factura #${f.id}`})</button>
+                </form>
+              ))}
           </div>
         </Card>
       )}

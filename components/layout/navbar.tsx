@@ -12,7 +12,7 @@ type Props = {
 
 export function Navbar({ nombre, rol, onToggleColapso, onAbrirMovil }: Props) {
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b bg-navbar px-4">
+    <header className="sticky top-0 z-20 flex h-14 print:hidden items-center justify-between border-b bg-navbar px-4">
       <div>
         <button
           onClick={onAbrirMovil}

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import {
+  CalendarCheck,
+  CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
@@ -22,6 +24,18 @@ async function Contenido() {
     .select("id, estado, descripcion, created_at, clientes(nombre), sedes(nombre)")
     .order("created_at", { ascending: false });
 
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
+  const [anio, mes] = hoy.split("-").map(Number);
+  const inicioMes = `${anio}-${String(mes).padStart(2, "0")}-01`;
+  const inicioSiguiente = mes === 12 ? `${anio + 1}-01-01` : `${anio}-${String(mes + 1).padStart(2, "0")}-01`;
+
+  const { data: visitasMes } = await supabase
+    .from("servicio_visitas")
+    .select("id, servicio_id")
+    .gte("fecha", inicioMes)
+    .lt("fecha", inicioSiguiente);
+  const serviciosDelMes = new Set((visitasMes ?? []).map((v: any) => v.servicio_id)).size;
+
   const lista = (solicitudes ?? []) as any[];
   const cuenta = (estado: string) => lista.filter((s) => s.estado === estado).length;
 
@@ -29,13 +43,19 @@ async function Contenido() {
     <>
       <ContentHeader titulo="Dashboard" subtitulo={`Bienvenido, ${perfil.nombre}`} />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <SmallBox valor={cuenta("pendiente")} titulo="Pendientes" icono={ClipboardList} color="warning" href="/solicitudes" />
         <SmallBox valor={cuenta("en_evaluacion")} titulo="En evaluación" icono={ClipboardCheck} color="info" href="/solicitudes" />
         <SmallBox valor={cuenta("evaluada")} titulo="Evaluadas" icono={FileCheck} color="primary" href="/solicitudes" />
         <SmallBox valor={cuenta("facturada")} titulo="Facturadas" icono={Receipt} color="secondary" href="/solicitudes" />
         <SmallBox valor={cuenta("en_servicio")} titulo="En servicio" icono={SprayCan} color="primary" href="/solicitudes" />
         <SmallBox valor={cuenta("completada")} titulo="Completadas" icono={CheckCircle2} color="success" href="/solicitudes" />
+        {esEmpleado && (
+          <>
+            <SmallBox valor={serviciosDelMes} titulo="Servicios del mes" icono={CalendarDays} color="info" href="/servicios" />
+            <SmallBox valor={visitasMes?.length ?? 0} titulo="Visitas del mes" icono={CalendarCheck} color="success" href="/servicios" />
+          </>
+        )}
       </div>
 
       <Card titulo="Últimas solicitudes">

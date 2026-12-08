@@ -206,7 +206,8 @@ Una fila por cada ítem del checklist en cada área.
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
 | `solicitud_id` | bigint | no | | FK → `solicitudes.id` |
-| `numero` | text | sí | `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
+| `numero` | text | sí | `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | `security definer`. Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
+| `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
 | `proteger_cambio_rol()` | trigger function | Impide que un no-admin cambie `rol` o `cliente_id` en `perfiles` (migración `migracion_perfiles_rol.sql`) |
 | `trg_proteger_cambio_rol` | trigger | `before update on perfiles` → `proteger_cambio_rol()` |
 | `siguiente_numero_factura()` | Único; número interno correlativo `FAC-0001` (migración `migracion_factura_numero.sql`). El NCF se puede añadir después |
@@ -246,7 +247,7 @@ Encabezado del *Reporte de visita control de plagas*.
 | `sede_id` | bigint | sí | | FK → `sedes.id` (Ubicación / Departamento) |
 | `frecuencia` | text | sí | | |
 | `receptor_nombre` | text | sí | | Personal receptor del servicio |
-| `receptor_firma_url` | text | sí | | |
+| `receptor_firma_url` | text | sí | | Ruta de la firma en el bucket `evidencias` (`servicio_<id>/firma_<ts>.png`), no una URL |
 | `estado` | text | no | `'programado'` | programado · en_curso · terminado |
 | `resumen_enviado_at` | timestamptz | sí | | Cuándo se envió el resumen al cliente |
 | `created_at` | timestamptz | sí | `now()` | |
@@ -362,7 +363,9 @@ RLS está activo en **todas** las tablas.
 | `facturas` | select | De sus solicitudes y `estado <> 'borrador'` |
 | `factura_lineas`, `servicios`, `servicio_visitas`, `hallazgos`, `hallazgo_fotos`, `aplicaciones` | select | En cadena: solo si puede ver el registro padre |
 
-**Faltantes conocidos:** un cliente no tiene política de select sobre `evaluacion_respuestas` ni sobre `servicio_personal`, así que no puede ver esas tablas. Hay que agregar esas políticas antes de la etapa 5 (resumen).
+`evaluacion_respuestas` y `servicio_personal`: select en cadena, solo si puede ver el registro padre (`migracion_servicio_rls.sql`).
+
+Un cliente solo ve su propio `perfiles`; para los nombres del personal de un servicio usa la función `nombres_servicio(p_servicio)` (`migracion_resumen.sql`).
 
 ## Storage
 
