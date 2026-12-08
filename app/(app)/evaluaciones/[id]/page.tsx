@@ -1,14 +1,14 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getSesion } from "@/lib/fumi";
-import { agregarArea, guardarEvaluacion } from "@/app/solicitudes/acciones";
+import { requireSesion } from "@/lib/auth";
+import { ContentHeader } from "@/components/layout/content-header";
+import { agregarArea, guardarEvaluacion } from "@/app/(app)/solicitudes/acciones";
 
-const campo = "border rounded px-3 py-2 bg-background";
+const campo = "border rounded px-3 py-2 bg-card";
 
 async function Checklist({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, esEmpleado } = await getSesion();
+  const { supabase, esEmpleado } = await requireSesion();
 
   const { data: ev } = await supabase
     .from("evaluaciones")
@@ -41,21 +41,18 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <Link href={`/solicitudes/${sol.id}`} className="text-sm hover:underline">
-        ← Volver a la solicitud #{sol.id}
-      </Link>
-
-      <div>
-        <h1 className="text-2xl font-bold">Check list inspección de control de plagas</h1>
-        <p className="text-muted-foreground">
-          {sol.clientes?.nombre} — {sol.sedes?.nombre}
-          {ev.completada && " · ✅ Completada"}
-        </p>
-      </div>
+      <ContentHeader
+        titulo="Check list inspección de control de plagas"
+        subtitulo={`${sol.clientes?.nombre} — ${sol.sedes?.nombre}${ev.completada ? " · Completada" : ""}`}
+        migas={[
+          { texto: "Evaluaciones", href: "/evaluaciones" },
+          { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` },
+        ]}
+      />
 
       {/* Agregar áreas de la sede (Cocina, Comedor...) */}
       {!soloLectura && (
-        <form action={agregarArea} className="border rounded p-3 flex flex-wrap gap-2 items-end text-sm">
+        <form action={agregarArea} className="rounded bg-card shadow-card p-3 flex flex-wrap gap-2 items-end text-sm">
           <input type="hidden" name="evaluacion_id" value={ev.id} />
           <input type="hidden" name="sede_id" value={sol.sede_id} />
           <label className="flex flex-col gap-1">
@@ -70,12 +67,12 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
             Nombre del área
             <input name="nombre" required className={campo} placeholder="Ej: Cocina principal" />
           </label>
-          <button className="border rounded px-3 py-2 hover:bg-accent">+ Agregar área</button>
+          <button className="rounded border bg-card px-3 py-2 hover:bg-accent">+ Agregar área</button>
         </form>
       )}
 
       {!areas?.length ? (
-        <p className="text-sm bg-yellow-50 border border-yellow-200 rounded p-3">
+        <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
           Esta sede no tiene áreas registradas. Agrégalas arriba para ver su checklist.
         </p>
       ) : (
@@ -100,7 +97,7 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
 
           <fieldset disabled={soloLectura} className="flex flex-col gap-6">
             {areas.map((a: any) => (
-              <section key={a.id} className="border rounded overflow-hidden">
+              <section key={a.id} className="overflow-hidden rounded bg-card shadow-card">
                 <h2 className="bg-muted px-3 py-2 font-semibold">{a.nombre}</h2>
                 <div className="divide-y">
                   {items
@@ -149,7 +146,7 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
 
             {!soloLectura && (
               <div className="flex gap-3">
-                <button className="border rounded px-4 py-2 hover:bg-accent">Guardar avance</button>
+                <button className="rounded border bg-card px-4 py-2 hover:bg-accent">Guardar avance</button>
                 <button
                   name="finalizar"
                   value="1"

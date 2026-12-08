@@ -2,9 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { fallo, idDe, requireRol } from "@/lib/auth";
 
-type Supabase = Awaited<ReturnType<typeof createClient>>;
+type Supabase = Awaited<ReturnType<typeof requireRol>>["supabase"];
 
 function numero(valor: FormDataEntryValue | number | null, minimo = 0) {
   const n = Number(String(valor ?? "").replace(",", "."));
@@ -17,18 +17,25 @@ async function recalcularSubtotal(supabase: Supabase, facturaId: number) {
     .from("factura_lineas")
     .select("importe")
     .eq("factura_id", facturaId);
-  if (error) throw new Error(error.message);
+  if (error) fallo("recalcularSubtotal", error);
   const subtotal = (data ?? []).reduce((suma, l) => suma + Number(l.importe), 0);
   const { error: e2 } = await supabase
     .from("facturas")
     .update({ subtotal: Math.round(subtotal * 100) / 100 })
     .eq("id", facturaId);
-  if (e2) throw new Error(e2.message);
+  if (e2) fallo("recalcularSubtotal/update", e2);
 }
 
 export async function generarFactura(formData: FormData) {
-  const supabase = await createClient();
-  const solicitudId = Number(formData.get("solicitud_id"));
+  const { supabase } = await requireRol("admin");
+  const solicitudId = idDe(formData, "solicitud_id");
+
+  const { data: solicitud } = await supabase
+    .from("solicitudes")
+    .select("estado")
+    .eq("id", solicitudId)
+    .single();
+  if (solicitud?.estado !== "evaluada") throw new Error("La solicitud no está lista para facturar");
 
   const { data: existentes } = await supabase
     .from("facturas")
@@ -60,7 +67,7 @@ export async function generarFactura(formData: FormData) {
     .insert({ solicitud_id: solicitudId })
     .select("id")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) fallo("generarFactura", error);
 
   if (areas.size) {
     const { error: e2 } = await supabase.from("factura_lineas").insert(
@@ -72,7 +79,7 @@ export async function generarFactura(formData: FormData) {
         precio_unitario: 0,
       })),
     );
-    if (e2) throw new Error(e2.message);
+    if (e2) fallo("generarFactura/lineas", e2);
   }
 
   revalidatePath(`/solicitudes/${solicitudId}`);
@@ -81,8 +88,8 @@ export async function generarFactura(formData: FormData) {
 
 // Campos de línea: d_<id> (descripción), c_<id> (cantidad), p_<id> (precio). Botón "eliminar" lleva el id.
 export async function guardarFactura(formData: FormData) {
-  const supabase = await createClient();
-  const facturaId = Number(formData.get("factura_id"));
+  const { supabase } = await requireRol("admin");
+  const facturaId = idDe(formData, "factura_id");
 
   const { data: factura } = await supabase
     .from("facturas")
@@ -96,7 +103,7 @@ export async function guardarFactura(formData: FormData) {
   for (const [clave, valor] of formData.entries()) {
     if (!clave.startsWith("d_")) continue;
     const lineaId = Number(clave.slice(2));
-    if (lineaId === eliminar) continue;
+    if (!Number.isInteger(lineaId) || lineaId === eliminar) continue;
     const descripcion = String(valor).trim();
     if (!descripcion) throw new Error("La descripción de una línea no puede estar vacía");
     const { error } = await supabase
@@ -108,7 +115,7 @@ export async function guardarFactura(formData: FormData) {
       })
       .eq("id", lineaId)
       .eq("factura_id", facturaId);
-    if (error) throw new Error(error.message);
+    if (error) fallo("guardarFactura/linea", error);
   }
 
   if (eliminar) {
@@ -117,7 +124,7 @@ export async function guardarFactura(formData: FormData) {
       .delete()
       .eq("id", eliminar)
       .eq("factura_id", facturaId);
-    if (error) throw new Error(error.message);
+    if (error) fallo("guardarFactura/eliminar", error);
   }
 
   const nueva = String(formData.get("nueva_descripcion") ?? "").trim();
@@ -128,13 +135,13 @@ export async function guardarFactura(formData: FormData) {
       cantidad: numero(formData.get("nueva_cantidad") || 1),
       precio_unitario: numero(formData.get("nuevo_precio") || 0),
     });
-    if (error) throw new Error(error.message);
+    if (error) fallo("guardarFactura/nueva", error);
   }
 
   const fecha = String(formData.get("fecha") ?? "");
   if (fecha) {
     const { error } = await supabase.from("facturas").update({ fecha }).eq("id", facturaId);
-    if (error) throw new Error(error.message);
+    if (error) fallo("guardarFactura/fecha", error);
   }
 
   await recalcularSubtotal(supabase, facturaId);
@@ -142,8 +149,8 @@ export async function guardarFactura(formData: FormData) {
 }
 
 export async function cambiarEstadoFactura(formData: FormData) {
-  const supabase = await createClient();
-  const facturaId = Number(formData.get("factura_id"));
+  const { supabase } = await requireRol("admin");
+  const facturaId = idDe(formData, "factura_id");
   const nuevo = String(formData.get("estado"));
 
   const { data: f } = await supabase
@@ -163,16 +170,21 @@ export async function cambiarEstadoFactura(formData: FormData) {
   }
 
   const { error } = await supabase.from("facturas").update({ estado: nuevo }).eq("id", facturaId);
-  if (error) throw new Error(error.message);
+  if (error) fallo("cambiarEstadoFactura", error);
 
   if (nuevo === "emitida") {
-    await supabase.from("solicitudes").update({ estado: "facturada" }).eq("id", f.solicitud_id);
+    const { error: e2 } = await supabase
+      .from("solicitudes")
+      .update({ estado: "facturada" })
+      .eq("id", f.solicitud_id);
+    if (e2) fallo("cambiarEstadoFactura/solicitud", e2);
   } else if (nuevo === "anulada") {
-    await supabase
+    const { error: e2 } = await supabase
       .from("solicitudes")
       .update({ estado: "evaluada" })
       .eq("id", f.solicitud_id)
       .eq("estado", "facturada");
+    if (e2) fallo("cambiarEstadoFactura/solicitud", e2);
   }
 
   revalidatePath(`/facturas/${facturaId}`);

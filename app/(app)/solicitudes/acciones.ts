@@ -2,12 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { EMPLEADOS, fallo, idDe, requireRol, requireSesion } from "@/lib/auth";
 
 // ---------- 1. Solicitud ----------
 export async function crearSolicitud(formData: FormData) {
-  const supabase = await createClient();
-  const sedeId = Number(formData.get("sede_id"));
+  const { supabase, perfil } = await requireSesion();
+  const sedeId = idDe(formData, "sede_id");
 
   const { data: sede } = await supabase
     .from("sedes")
@@ -15,20 +15,26 @@ export async function crearSolicitud(formData: FormData) {
     .eq("id", sedeId)
     .single();
   if (!sede) throw new Error("Sede no encontrada");
+  if (perfil.rol === "cliente" && sede.cliente_id !== perfil.cliente_id) {
+    throw new Error("Sede no encontrada");
+  }
+
+  const descripcion = String(formData.get("descripcion") ?? "").trim();
+  if (!descripcion) throw new Error("La descripción es obligatoria");
 
   const { data, error } = await supabase
     .from("solicitudes")
     .insert({
       cliente_id: sede.cliente_id,
       sede_id: sede.id,
-      descripcion: String(formData.get("descripcion") ?? "").trim(),
+      descripcion,
       plagas: String(formData.get("plagas") ?? "").trim() || null,
       frecuencia: String(formData.get("frecuencia") ?? "") || null,
       fecha_preferida: String(formData.get("fecha_preferida") ?? "") || null,
     })
     .select("id")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) fallo("crearSolicitud", error);
 
   revalidatePath("/solicitudes");
   redirect(`/solicitudes/${data.id}`);
@@ -36,38 +42,62 @@ export async function crearSolicitud(formData: FormData) {
 
 // ---------- 2. Evaluación ----------
 export async function iniciarEvaluacion(formData: FormData) {
-  const supabase = await createClient();
-  const solicitudId = Number(formData.get("solicitud_id"));
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await requireRol(...EMPLEADOS);
+  const solicitudId = idDe(formData, "solicitud_id");
+
+  const { data: existente } = await supabase
+    .from("evaluaciones")
+    .select("id")
+    .eq("solicitud_id", solicitudId)
+    .limit(1)
+    .maybeSingle();
+  if (existente) redirect(`/evaluaciones/${existente.id}`);
 
   const { data, error } = await supabase
     .from("evaluaciones")
-    .insert({ solicitud_id: solicitudId, team_lider_id: user?.id })
+    .insert({ solicitud_id: solicitudId, team_lider_id: user.id })
     .select("id")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) fallo("iniciarEvaluacion", error);
 
-  await supabase.from("solicitudes").update({ estado: "en_evaluacion" }).eq("id", solicitudId);
+  const { error: e2 } = await supabase
+    .from("solicitudes")
+    .update({ estado: "en_evaluacion" })
+    .eq("id", solicitudId);
+  if (e2) fallo("iniciarEvaluacion/estado", e2);
+
+  revalidatePath(`/solicitudes/${solicitudId}`);
   redirect(`/evaluaciones/${data.id}`);
 }
 
 export async function agregarArea(formData: FormData) {
-  const supabase = await createClient();
-  const evaluacionId = Number(formData.get("evaluacion_id"));
+  const { supabase } = await requireRol(...EMPLEADOS);
+  const evaluacionId = idDe(formData, "evaluacion_id");
+  const nombre = String(formData.get("nombre") ?? "").trim();
+  if (!nombre) throw new Error("El nombre del área es obligatorio");
+
   const { error } = await supabase.from("areas").insert({
-    sede_id: Number(formData.get("sede_id")),
-    tipo_area_id: Number(formData.get("tipo_area_id")),
-    nombre: String(formData.get("nombre") ?? "").trim(),
+    sede_id: idDe(formData, "sede_id"),
+    tipo_area_id: idDe(formData, "tipo_area_id"),
+    nombre,
   });
-  if (error) throw new Error(error.message);
+  if (error) fallo("agregarArea", error);
   revalidatePath(`/evaluaciones/${evaluacionId}`);
 }
 
 export async function guardarEvaluacion(formData: FormData) {
-  const supabase = await createClient();
-  const evaluacionId = Number(formData.get("evaluacion_id"));
-  const solicitudId = Number(formData.get("solicitud_id"));
+  const { supabase } = await requireRol(...EMPLEADOS);
+  const evaluacionId = idDe(formData, "evaluacion_id");
   const finalizar = formData.get("finalizar") === "1";
+
+  const { data: ev } = await supabase
+    .from("evaluaciones")
+    .select("solicitud_id, completada")
+    .eq("id", evaluacionId)
+    .single();
+  if (!ev) throw new Error("Evaluación no encontrada");
+  if (ev.completada) throw new Error("La evaluación ya fue finalizada");
+  const solicitudId = ev.solicitud_id;
 
   // Campos con nombre r_<area>_<item> (Ok/No/NA) y o_<area>_<item> (observación)
   const respuestas: {
@@ -95,10 +125,10 @@ export async function guardarEvaluacion(formData: FormData) {
     const { error } = await supabase
       .from("evaluacion_respuestas")
       .upsert(respuestas, { onConflict: "evaluacion_id,area_id,item_id" });
-    if (error) throw new Error(error.message);
+    if (error) fallo("guardarEvaluacion/respuestas", error);
   }
 
-  await supabase
+  const { error } = await supabase
     .from("evaluaciones")
     .update({
       fecha: String(formData.get("fecha") ?? "") || undefined,
@@ -107,9 +137,14 @@ export async function guardarEvaluacion(formData: FormData) {
       ...(finalizar ? { completada: true } : {}),
     })
     .eq("id", evaluacionId);
+  if (error) fallo("guardarEvaluacion", error);
 
   if (finalizar) {
-    await supabase.from("solicitudes").update({ estado: "evaluada" }).eq("id", solicitudId);
+    const { error: e2 } = await supabase
+      .from("solicitudes")
+      .update({ estado: "evaluada" })
+      .eq("id", solicitudId);
+    if (e2) fallo("guardarEvaluacion/estado", e2);
     revalidatePath(`/solicitudes/${solicitudId}`);
     redirect(`/solicitudes/${solicitudId}`);
   }

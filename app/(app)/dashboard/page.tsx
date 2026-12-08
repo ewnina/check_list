@@ -1,0 +1,74 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
+  FileCheck,
+  Receipt,
+  SprayCan,
+} from "lucide-react";
+import { requireSesion } from "@/lib/auth";
+import { EstadoBadge, fechaCorta } from "@/lib/fumi";
+import { Card } from "@/components/layout/card";
+import { ContentHeader } from "@/components/layout/content-header";
+import { SmallBox } from "@/components/layout/small-box";
+
+async function Contenido() {
+  const { supabase, perfil, esEmpleado } = await requireSesion();
+
+  const { data: solicitudes } = await supabase
+    .from("solicitudes")
+    .select("id, estado, descripcion, created_at, clientes(nombre), sedes(nombre)")
+    .order("created_at", { ascending: false });
+
+  const lista = (solicitudes ?? []) as any[];
+  const cuenta = (estado: string) => lista.filter((s) => s.estado === estado).length;
+
+  return (
+    <>
+      <ContentHeader titulo="Dashboard" subtitulo={`Bienvenido, ${perfil.nombre}`} />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <SmallBox valor={cuenta("pendiente")} titulo="Pendientes" icono={ClipboardList} color="warning" href="/solicitudes" />
+        <SmallBox valor={cuenta("en_evaluacion")} titulo="En evaluación" icono={ClipboardCheck} color="info" href="/solicitudes" />
+        <SmallBox valor={cuenta("evaluada")} titulo="Evaluadas" icono={FileCheck} color="primary" href="/solicitudes" />
+        <SmallBox valor={cuenta("facturada")} titulo="Facturadas" icono={Receipt} color="secondary" href="/solicitudes" />
+        <SmallBox valor={cuenta("en_servicio")} titulo="En servicio" icono={SprayCan} color="primary" href="/solicitudes" />
+        <SmallBox valor={cuenta("completada")} titulo="Completadas" icono={CheckCircle2} color="success" href="/solicitudes" />
+      </div>
+
+      <Card titulo="Últimas solicitudes">
+        <div className="divide-y">
+          {lista.slice(0, 5).map((s) => (
+            <Link
+              key={s.id}
+              href={`/solicitudes/${s.id}`}
+              className="flex items-center justify-between gap-3 py-2 text-sm hover:bg-accent"
+            >
+              <span>
+                #{s.id} · {esEmpleado ? `${s.clientes?.nombre} — ` : ""}
+                {s.sedes?.nombre}
+                <span className="block text-xs text-muted-foreground">
+                  {fechaCorta(s.created_at)} · {s.descripcion}
+                </span>
+              </span>
+              <EstadoBadge estado={s.estado} />
+            </Link>
+          ))}
+          {!lista.length && (
+            <p className="py-2 text-sm text-muted-foreground">No hay solicitudes todavía.</p>
+          )}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
+      <Contenido />
+    </Suspense>
+  );
+}

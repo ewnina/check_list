@@ -1,11 +1,14 @@
 import { Suspense } from "react";
-import { getSesion } from "@/lib/fumi";
+import { requireSesion } from "@/lib/auth";
+import { Card } from "@/components/layout/card";
+import { ContentHeader } from "@/components/layout/content-header";
 import { crearSolicitud } from "../acciones";
 
-const campo = "border rounded px-3 py-2 bg-background w-full";
+const campo = "border rounded px-3 py-2 bg-card w-full";
+const aviso = "rounded border border-warning bg-warning/10 p-3 text-sm";
 
 async function Formulario() {
-  const { supabase, perfil, esEmpleado } = await getSesion();
+  const { supabase, perfil, esEmpleado } = await requireSesion();
 
   // Empleados ven todas las sedes; un cliente solo las de su empresa (RLS)
   const { data: sedes } = await supabase
@@ -13,9 +16,9 @@ async function Formulario() {
     .select("id, nombre, clientes(nombre)")
     .order("nombre");
 
-  if (!esEmpleado && !perfil?.cliente_id) {
+  if (!esEmpleado && !perfil.cliente_id) {
     return (
-      <p className="text-sm bg-yellow-50 border border-yellow-200 rounded p-3">
+      <p className={aviso}>
         Tu usuario todavía no está asociado a una empresa cliente. Pide al
         administrador que te asigne una.
       </p>
@@ -23,11 +26,7 @@ async function Formulario() {
   }
 
   if (!sedes?.length) {
-    return (
-      <p className="text-sm bg-yellow-50 border border-yellow-200 rounded p-3">
-        No hay sedes registradas. Primero crea un cliente y sus sedes.
-      </p>
-    );
+    return <p className={aviso}>No hay sedes registradas. Primero crea un cliente y sus sedes.</p>;
   }
 
   return (
@@ -60,7 +59,7 @@ async function Formulario() {
         <input name="plagas" className={campo} placeholder="Cucarachas, roedores, mosquitos..." />
       </label>
 
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">
           Frecuencia
           <select name="frecuencia" className={campo} defaultValue="Única">
@@ -77,7 +76,7 @@ async function Formulario() {
         </label>
       </div>
 
-      <button className="bg-primary text-primary-foreground rounded px-4 py-2 self-start">
+      <button className="self-start rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">
         Enviar solicitud
       </button>
     </form>
@@ -87,10 +86,15 @@ async function Formulario() {
 export default function NuevaSolicitudPage() {
   return (
     <>
-      <h1 className="text-2xl font-bold">Nueva solicitud de servicio</h1>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
-        <Formulario />
-      </Suspense>
+      <ContentHeader
+        titulo="Nueva solicitud de servicio"
+        migas={[{ texto: "Solicitudes", href: "/solicitudes" }, { texto: "Nueva" }]}
+      />
+      <Card>
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
+          <Formulario />
+        </Suspense>
+      </Card>
     </>
   );
 }

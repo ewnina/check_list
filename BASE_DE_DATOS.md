@@ -206,7 +206,10 @@ Una fila por cada ítem del checklist en cada área.
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
 | `solicitud_id` | bigint | no | | FK → `solicitudes.id` |
-| `numero` | text | sí | | Único; NCF o número interno |
+| `numero` | text | sí | `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
+| `proteger_cambio_rol()` | trigger function | Impide que un no-admin cambie `rol` o `cliente_id` en `perfiles` (migración `migracion_perfiles_rol.sql`) |
+| `trg_proteger_cambio_rol` | trigger | `before update on perfiles` → `proteger_cambio_rol()` |
+| `siguiente_numero_factura()` | Único; número interno correlativo `FAC-0001` (migración `migracion_factura_numero.sql`). El NCF se puede añadir después |
 | `fecha` | date | no | `current_date` | |
 | `subtotal` | numeric(12,2) | no | `0` | |
 | `impuesto_pct` | numeric(5,2) | no | `18` | ITBIS |
@@ -335,6 +338,7 @@ Filas de la tabla *Informe servicios control de plagas*.
 | `al_crear_usuario` | trigger | `after insert on auth.users` → `crear_perfil()` |
 | `es_empleado()` | `boolean` | `true` si el rol del usuario actual no es `cliente` |
 | `mi_cliente()` | `bigint` | `cliente_id` del usuario actual |
+| `siguiente_numero_factura()` | `text` | Devuelve `FAC-0001`, `FAC-0002`... con la secuencia `factura_numero_seq` |
 
 Todas son `security definer` con `search_path = public`.
 

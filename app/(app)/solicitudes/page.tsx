@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getSesion, EstadoBadge, fechaCorta } from "@/lib/fumi";
+import { Plus } from "lucide-react";
+import { requireSesion } from "@/lib/auth";
+import { EstadoBadge, fechaCorta } from "@/lib/fumi";
+import { Card } from "@/components/layout/card";
+import { ContentHeader } from "@/components/layout/content-header";
 
 async function Lista() {
-  const { supabase, perfil, esEmpleado } = await getSesion();
+  const { supabase, esEmpleado } = await requireSesion();
 
   const { data: solicitudes } = await supabase
     .from("solicitudes")
@@ -12,53 +16,45 @@ async function Lista() {
 
   return (
     <>
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold">Solicitudes de servicio</h1>
-          <p className="text-sm text-muted-foreground">
-            {perfil?.nombre} · {perfil?.rol ?? "sin perfil"}
-          </p>
-        </div>
-        <Link
-          href="/solicitudes/nueva"
-          className="bg-primary text-primary-foreground rounded px-4 py-2 text-sm"
-        >
-          + Nueva solicitud
-        </Link>
-      </div>
-
-      {!perfil && (
-        <p className="text-sm bg-yellow-50 border border-yellow-200 rounded p-3">
-          Tu usuario no tiene perfil. Ejecuta en Supabase el INSERT de perfiles.
-        </p>
-      )}
-
-      <div className="flex flex-col gap-2">
-        {solicitudes?.map((s: any) => (
+      <ContentHeader
+        titulo={esEmpleado ? "Solicitudes de servicio" : "Mis solicitudes"}
+        migas={[{ texto: "Solicitudes" }]}
+        acciones={
           <Link
-            key={s.id}
-            href={`/solicitudes/${s.id}`}
-            className="border rounded p-3 hover:bg-accent flex justify-between items-start gap-3"
+            href="/solicitudes/nueva"
+            className="inline-flex items-center gap-1 rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
           >
-            <div className="flex flex-col gap-1">
-              <span className="font-medium">
-                #{s.id} · {esEmpleado ? `${s.clientes?.nombre} — ` : ""}
-                {s.sedes?.nombre}
-              </span>
-              <span className="text-sm text-muted-foreground line-clamp-1">
-                {s.descripcion}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {fechaCorta(s.created_at)} {s.plagas ? `· ${s.plagas}` : ""}
-              </span>
-            </div>
-            <EstadoBadge estado={s.estado} />
+            <Plus className="h-4 w-4" /> Nueva solicitud
           </Link>
-        ))}
-        {solicitudes?.length === 0 && (
-          <p className="text-sm text-muted-foreground">No hay solicitudes todavía.</p>
-        )}
-      </div>
+        }
+      />
+
+      <Card>
+        <div className="divide-y">
+          {solicitudes?.map((s: any) => (
+            <Link
+              key={s.id}
+              href={`/solicitudes/${s.id}`}
+              className="flex items-start justify-between gap-3 py-3 hover:bg-accent"
+            >
+              <div className="flex flex-col gap-1">
+                <span className="font-medium">
+                  #{s.id} · {esEmpleado ? `${s.clientes?.nombre} — ` : ""}
+                  {s.sedes?.nombre}
+                </span>
+                <span className="line-clamp-1 text-sm text-muted-foreground">{s.descripcion}</span>
+                <span className="text-xs text-muted-foreground">
+                  {fechaCorta(s.created_at)} {s.plagas ? `· ${s.plagas}` : ""}
+                </span>
+              </div>
+              <EstadoBadge estado={s.estado} />
+            </Link>
+          ))}
+          {solicitudes?.length === 0 && (
+            <p className="py-2 text-sm text-muted-foreground">No hay solicitudes todavía.</p>
+          )}
+        </div>
+      </Card>
     </>
   );
 }

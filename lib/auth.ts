@@ -35,6 +35,13 @@ export async function requireRol(...roles: Rol[]) {
   return sesion;
 }
 
+/** Lee un id entero positivo de un FormData; lanza si es inválido. */
+export function idDe(formData: FormData, campo: string) {
+  const n = Number(formData.get(campo));
+  if (!Number.isInteger(n) || n <= 0) throw new Error("Datos inválidos");
+  return n;
+}
+
 /** Registra el error real y lanza uno genérico para no exponer detalles internos. */
 export function fallo(contexto: string, error: { message: string }): never {
   console.error(`[${contexto}]`, error.message);

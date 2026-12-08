@@ -1,14 +1,16 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getSesion, EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { requireSesion } from "@/lib/auth";
+import { EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { ContentHeader } from "@/components/layout/content-header";
 import { guardarFactura, cambiarEstadoFactura } from "../acciones";
 
-const campo = "border rounded px-3 py-2 bg-background w-full";
+const campo = "border rounded px-3 py-2 bg-card w-full";
 
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, esEmpleado } = await getSesion();
+  const { supabase, perfil } = await requireSesion();
+  const esAdmin = perfil.rol === "admin";
 
   const { data: f } = await supabase
     .from("facturas")
@@ -24,24 +26,19 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
     .order("id");
 
   const sol = f.solicitudes;
-  const editable = esEmpleado && f.estado === "borrador";
+  const editable = esAdmin && f.estado === "borrador";
 
   return (
     <>
-      <Link href={`/solicitudes/${sol.id}`} className="text-sm hover:underline">
-        ← Volver a la solicitud #{sol.id}
-      </Link>
-
-      <div className="flex justify-between items-start gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Factura {f.numero ?? `#${f.id}`}</h1>
-          <p className="text-muted-foreground">
-            {sol.clientes?.nombre}
-            {sol.clientes?.rnc ? ` · RNC ${sol.clientes.rnc}` : ""} — {sol.sedes?.nombre}
-          </p>
-        </div>
-        <EstadoFacturaBadge estado={f.estado} />
-      </div>
+      <ContentHeader
+        titulo={`Factura ${f.numero ?? `#${f.id}`}`}
+        subtitulo={`${sol.clientes?.nombre}${sol.clientes?.rnc ? ` · RNC ${sol.clientes.rnc}` : ""} — ${sol.sedes?.nombre}`}
+        migas={[
+          { texto: "Facturas", href: "/facturas" },
+          { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` },
+        ]}
+        acciones={<EstadoFacturaBadge estado={f.estado} />}
+      />
 
       <form action={guardarFactura} className="flex flex-col gap-4">
         <input type="hidden" name="factura_id" value={f.id} />
@@ -55,8 +52,8 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           )}
         </label>
 
-        <div className="border rounded divide-y text-sm">
-          <div className="hidden sm:grid grid-cols-[1fr_6rem_9rem_9rem_auto] gap-2 px-3 py-2 bg-muted font-semibold">
+        <div className="divide-y rounded bg-card text-sm shadow-card">
+          <div className="hidden grid-cols-[1fr_6rem_9rem_9rem_auto] gap-2 bg-muted px-3 py-2 font-semibold sm:grid">
             <span>Descripción</span>
             <span>Cantidad</span>
             <span>Precio unit.</span>
@@ -104,7 +101,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                   name="eliminar"
                   value={l.id}
                   formNoValidate
-                  className="text-red-700 hover:underline text-left"
+                  className="text-left text-danger hover:underline"
                 >
                   Quitar
                 </button>
@@ -120,7 +117,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         </div>
 
         {editable && (
-          <fieldset className="border rounded p-3 grid sm:grid-cols-[1fr_6rem_9rem] gap-2 text-sm">
+          <fieldset className="grid rounded bg-card shadow-card p-3 sm:grid-cols-[1fr_6rem_9rem] gap-2 text-sm">
             <legend className="px-1 text-muted-foreground">Agregar línea</legend>
             <input name="nueva_descripcion" placeholder="Descripción" className={campo} />
             <input
@@ -155,14 +152,14 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
 
         {editable && (
           <div>
-            <button className="border rounded px-4 py-2 hover:bg-accent text-sm">
+            <button className="rounded border bg-card px-4 py-2 text-sm hover:bg-accent">
               Guardar cambios
             </button>
           </div>
         )}
       </form>
 
-      {esEmpleado && (f.estado === "borrador" || f.estado === "emitida") && (
+      {esAdmin && (f.estado === "borrador" || f.estado === "emitida") && (
         <form action={cambiarEstadoFactura} className="flex flex-wrap gap-3 text-sm">
           <input type="hidden" name="factura_id" value={f.id} />
           {f.estado === "borrador" && (
@@ -186,7 +183,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           <button
             name="estado"
             value="anulada"
-            className="border border-red-300 text-red-700 rounded px-4 py-2 hover:bg-red-50"
+            className="rounded border border-danger bg-card px-4 py-2 text-danger hover:bg-danger/10"
           >
             Anular
           </button>

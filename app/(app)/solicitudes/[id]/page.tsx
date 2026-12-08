@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getSesion, EstadoBadge, EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { requireSesion } from "@/lib/auth";
+import { EstadoBadge, EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { Card } from "@/components/layout/card";
+import { ContentHeader } from "@/components/layout/content-header";
 import { iniciarEvaluacion } from "../acciones";
-import { generarFactura } from "@/app/facturas/acciones";
+import { generarFactura } from "@/app/(app)/facturas/acciones";
+
+const boton = "rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90";
 
 async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, esEmpleado } = await getSesion();
+  const { supabase, perfil, esEmpleado } = await requireSesion();
+  const esAdmin = perfil.rol === "admin";
 
   const { data: s } = await supabase
     .from("solicitudes")
@@ -31,101 +37,98 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <Link href="/solicitudes" className="text-sm hover:underline">← Volver</Link>
+      <ContentHeader
+        titulo={`Solicitud #${s.id}`}
+        subtitulo={`${s.clientes?.nombre} — ${s.sedes?.nombre}`}
+        migas={[{ texto: "Solicitudes", href: "/solicitudes" }, { texto: `#${s.id}` }]}
+        acciones={<EstadoBadge estado={s.estado} />}
+      />
 
-      <div className="flex justify-between items-start gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Solicitud #{s.id}</h1>
-          <p className="text-muted-foreground">
-            {s.clientes?.nombre} — {s.sedes?.nombre}
-          </p>
-        </div>
-        <EstadoBadge estado={s.estado} />
-      </div>
+      <Card titulo="Datos de la solicitud">
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <dt className="text-muted-foreground">Descripción</dt>
+            <dd>{s.descripcion}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Plagas</dt>
+            <dd>{s.plagas ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Frecuencia</dt>
+            <dd>{s.frecuencia ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Fecha preferida</dt>
+            <dd>{fechaCorta(s.fecha_preferida)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Contacto</dt>
+            <dd>
+              {s.clientes?.contacto ?? "—"} {s.clientes?.telefono ? `· ${s.clientes.telefono}` : ""}
+            </dd>
+          </div>
+        </dl>
+      </Card>
 
-      <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 border rounded p-4 text-sm">
-        <div className="sm:col-span-2">
-          <dt className="text-muted-foreground">Descripción</dt>
-          <dd>{s.descripcion}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Plagas</dt>
-          <dd>{s.plagas ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Frecuencia</dt>
-          <dd>{s.frecuencia ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Fecha preferida</dt>
-          <dd>{fechaCorta(s.fecha_preferida)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Contacto</dt>
-          <dd>
-            {s.clientes?.contacto ?? "—"} {s.clientes?.telefono ? `· ${s.clientes.telefono}` : ""}
-          </dd>
-        </div>
-      </dl>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Evaluación de áreas</h2>
-
-        {evaluaciones?.map((e: any) => (
-          <Link
-            key={e.id}
-            href={`/evaluaciones/${e.id}`}
-            className="border rounded p-3 hover:bg-accent flex justify-between text-sm"
-          >
-            <span>
-              Inspección del {fechaCorta(e.fecha)} · Team líder: {e.perfiles?.nombre ?? "—"}
-            </span>
-            <span>{e.completada ? "✅ Completada" : "✏️ En curso"}</span>
-          </Link>
-        ))}
-
-        {esEmpleado && !evaluaciones?.length && (
-          <form action={iniciarEvaluacion}>
-            <input type="hidden" name="solicitud_id" value={s.id} />
-            <button className="bg-primary text-primary-foreground rounded px-4 py-2 text-sm">
-              Iniciar evaluación (checklist)
-            </button>
-          </form>
-        )}
-
-        {!esEmpleado && !evaluaciones?.length && (
-          <p className="text-sm text-muted-foreground">
-            Un técnico revisará tu solicitud y programará la inspección.
-          </p>
-        )}
-      </section>
-
-      {(esEmpleado || facturas?.length) && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Factura</h2>
-
-          {facturas?.map((f: any) => (
+      <Card titulo="Evaluación de áreas">
+        <div className="flex flex-col gap-3">
+          {evaluaciones?.map((e: any) => (
             <Link
-              key={f.id}
-              href={`/facturas/${f.id}`}
-              className="border rounded p-3 hover:bg-accent flex justify-between items-center text-sm"
+              key={e.id}
+              href={`/evaluaciones/${e.id}`}
+              className="flex justify-between rounded border p-3 text-sm hover:bg-accent"
             >
               <span>
-                {f.numero ?? `#${f.id}`} · {fechaCorta(f.fecha)} · {moneda(f.total)}
+                Inspección del {fechaCorta(e.fecha)} · Team líder: {e.perfiles?.nombre ?? "—"}
               </span>
-              <EstadoFacturaBadge estado={f.estado} />
+              <span>{e.completada ? "Completada" : "En curso"}</span>
             </Link>
           ))}
 
-          {esEmpleado && s.estado === "evaluada" && !hayFacturaActiva && (
-            <form action={generarFactura}>
+          {esEmpleado && !evaluaciones?.length && (
+            <form action={iniciarEvaluacion}>
               <input type="hidden" name="solicitud_id" value={s.id} />
-              <button className="bg-primary text-primary-foreground rounded px-4 py-2 text-sm">
-                Generar factura
-              </button>
+              <button className={boton}>Iniciar evaluación (checklist)</button>
             </form>
           )}
-        </section>
+
+          {!esEmpleado && !evaluaciones?.length && (
+            <p className="text-sm text-muted-foreground">
+              Un técnico revisará tu solicitud y programará la inspección.
+            </p>
+          )}
+        </div>
+      </Card>
+
+      {(esEmpleado || !!facturas?.length) && (
+        <Card titulo="Factura">
+          <div className="flex flex-col gap-3">
+            {facturas?.map((f: any) => (
+              <Link
+                key={f.id}
+                href={`/facturas/${f.id}`}
+                className="flex items-center justify-between rounded border p-3 text-sm hover:bg-accent"
+              >
+                <span>
+                  {f.numero ?? `#${f.id}`} · {fechaCorta(f.fecha)} · {moneda(f.total)}
+                </span>
+                <EstadoFacturaBadge estado={f.estado} />
+              </Link>
+            ))}
+
+            {esAdmin && s.estado === "evaluada" && !hayFacturaActiva && (
+              <form action={generarFactura}>
+                <input type="hidden" name="solicitud_id" value={s.id} />
+                <button className={boton}>Generar factura</button>
+              </form>
+            )}
+
+            {!facturas?.length && !(esAdmin && s.estado === "evaluada") && (
+              <p className="text-sm text-muted-foreground">Aún no hay facturas para esta solicitud.</p>
+            )}
+          </div>
+        </Card>
       )}
     </>
   );

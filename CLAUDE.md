@@ -200,8 +200,8 @@ Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE
 - [x] Esquema de BD + RLS + checklist cargado
 - [x] **1. Solicitud**: crear, listar, ver detalle
 - [x] **2. Evaluación**: checklist por área, agregar áreas, guardar avance, finalizar
-- [ ] **Layout empresarial AdminLTE + logo + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`)
-- [ ] **3. Factura**: armar líneas desde las áreas evaluadas, ITBIS 18 %, número (NCF o interno, por definir), estados borrador → emitida → pagada
+- [x] **Layout empresarial AdminLTE + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`). Falta colocar `public/logo-cleanerfumi.png` y `app/icon.png` (descarga manual)
+- [x] **3. Factura**: líneas desde las áreas evaluadas, ITBIS 18 %, número interno FAC-0001 (`migracion_factura_numero.sql`), estados borrador → emitida → pagada. Solo admin edita; pendiente probar en el navegador
 - [ ] **4. Servicio**: asignar supervisores y aplicadores, registrar visitas (fecha + turno), productos aplicados, hallazgos con fotos (bucket `evidencias`), nombre y firma del receptor
 - [ ] **5. Resumen al cliente**: vista o PDF con el formato del "Reporte de visita control de plagas Cleanerfumi" (información general + tabla de hallazgos con fotos) y envío por email
 - [ ] Panel de administración: clientes, sedes, usuarios y roles
