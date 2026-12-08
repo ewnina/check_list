@@ -203,9 +203,10 @@ Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE
 - [x] **Layout empresarial AdminLTE + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`). Logo en `public/logo-cleanerfumi.png` y favicon en `app/icon.png`
 - [x] **3. Factura**: líneas desde las áreas evaluadas, ITBIS 18 %, número interno FAC-0001 (`migracion_factura_numero.sql`), estados borrador → emitida → pagada. Solo admin edita; pendiente probar en el navegador
 - [x] **4. Servicio**: se inicia desde la solicitud con una factura emitida o pagada. Personal, visitas (fecha + turno), productos aplicados, hallazgos con fotos (bucket `evidencias`) y receptor con firma (`servicios.receptor_firma_url` guarda la ruta del bucket, no una URL). Al finalizar la solicitud pasa a `completada`. Pendiente probar en el navegador (`/servicios`)
-- [x] **5. Resumen al cliente**: `/reportes` y `/reportes/[id]` con el formato del reporte en papel, imprimible a PDF desde el navegador. El cliente solo ve servicios terminados de su empresa. El envío es manual: botón «Enviar por correo» (mailto con el enlace) y «Marcar como enviado» (`resumen_enviado_at`). Falta, si se quiere, envío automático con un proveedor de correo. Los nombres del personal salen de `nombres_servicio()` (`migracion_resumen.sql`)
+- [x] **5. Resumen al cliente**: `/reportes` y `/reportes/[id]` con el formato del reporte en papel, PDF descargable (`/reportes/[id]/pdf`, `@react-pdf/renderer`, `lib/pdf/`) e imprimible desde el navegador. El cliente solo ve servicios terminados de su empresa. El envío es manual: botón «Enviar por correo» (mailto con el enlace) y «Marcar como enviado» (`resumen_enviado_at`). Falta, si se quiere, envío automático con un proveedor de correo. Los nombres del personal salen de `nombres_servicio()` (`migracion_resumen.sql`)
 - [x] Panel de administración: clientes y sedes (con áreas), usuarios y roles (`migracion_perfiles_rol.sql`), catálogo de checklist
 - [x] Dashboard: solicitudes por estado, servicios y visitas del mes (empleados), últimas solicitudes
+- [x] Factura en PDF (`/facturas/[id]/pdf`): completar los datos fiscales de Cleanerfumi en `lib/pdf/empresa.ts` (RNC, dirección, teléfono, correo)
 - [x] Reportes: filtros por cliente y fechas, indicadores, rankings y exportación CSV (`lib/reportes.ts`)
 
 ## Formato del reporte para el resumen (etapa 5)

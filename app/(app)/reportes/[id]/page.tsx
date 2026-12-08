@@ -2,8 +2,10 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Download } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { fechaCorta } from "@/lib/fumi";
+import { cargarReporte } from "@/lib/reportes";
 import { Logo } from "@/components/layout/logo";
 import { marcarResumenEnviado } from "../acciones";
 import { BotonImprimir } from "./boton-imprimir";
@@ -26,52 +28,21 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
   const { supabase, perfil, esEmpleado } = await requireSesion();
   const gestor = perfil.rol === "admin" || perfil.rol === "supervisor";
 
-  const { data: s } = await supabase
-    .from("servicios")
-    .select(
-      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, resumen_enviado_at, sedes(nombre, direccion), facturas(solicitudes(id, clientes(nombre, email)))",
-    )
-    .eq("id", servicioId)
-    .single();
-  if (!s || s.estado !== "terminado") notFound();
-
-  const [{ data: personal }, { data: visitas }, { data: nombresData }] = await Promise.all([
-    supabase.from("servicio_personal").select("perfil_id, funcion").eq("servicio_id", s.id),
-    supabase
-      .from("servicio_visitas")
-      .select(
-        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, supervisor_id, areas(nombre), hallazgo_fotos(id, storage_path))",
-      )
-      .eq("servicio_id", s.id)
-      .order("fecha")
-      .order("id"),
-    supabase.rpc("nombres_servicio", { p_servicio: s.id }),
-  ]);
-
-  const nombres = new Map<string, string>((nombresData ?? []).map((n: any) => [n.perfil_id, n.nombre]));
+  const datos = await cargarReporte(supabase, servicioId);
+  if (!datos) notFound();
+  const { s, personal, visitas, nombres, urls } = datos;
   const personas = (funcion: string) =>
-    (personal ?? [])
+    personal
       .filter((p: any) => p.funcion === funcion)
       .map((p: any) => nombres.get(p.perfil_id) ?? "—")
       .join(", ") || "—";
 
-  const rutas: string[] = [];
-  for (const v of (visitas ?? []) as any[])
-    for (const h of v.hallazgos ?? []) for (const f of h.hallazgo_fotos ?? []) rutas.push(f.storage_path);
-  if (s.receptor_firma_url) rutas.push(s.receptor_firma_url);
-
-  const urls = new Map<string, string>();
-  if (rutas.length) {
-    const { data: firmadas } = await supabase.storage.from("evidencias").createSignedUrls(rutas, 3600);
-    for (const f of firmadas ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl);
-  }
-
   const sol: any = (s.facturas as any)?.solicitudes;
   const sede: any = s.sedes;
-  const filas = ((visitas ?? []) as any[]).flatMap((v) =>
+  const filas = visitas.flatMap((v) =>
     (v.hallazgos ?? []).map((h: any) => ({ v, h })),
   );
-  const aplicaciones = ((visitas ?? []) as any[]).flatMap((v) =>
+  const aplicaciones = visitas.flatMap((v) =>
     (v.aplicaciones ?? []).map((a: any) => ({ v, a })),
   );
 
@@ -88,7 +59,15 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
   return (
     <article className="flex flex-col gap-5 rounded bg-card p-5 shadow-card print:p-0 print:shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <BotonImprimir />
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/reportes/${s.id}/pdf`}
+            className="inline-flex items-center gap-1 rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
+          >
+            <Download className="h-4 w-4" /> Descargar PDF
+          </a>
+          <BotonImprimir />
+        </div>
         {esEmpleado && gestor && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {s.resumen_enviado_at && (
@@ -126,8 +105,8 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
           <Dato etiqueta="Supervisores técnicos">{personas("supervisor")}</Dato>
           <Dato etiqueta="Técnico aplicador">{personas("aplicador")}</Dato>
           <Dato etiqueta="Fecha(s) del servicio">
-            {(visitas ?? []).length
-              ? (visitas as any[]).map((v) => `${fechaCorta(v.fecha)} (${TURNOS[v.turno]})`).join(" · ")
+            {visitas.length
+              ? visitas.map((v) => `${fechaCorta(v.fecha)} (${TURNOS[v.turno]})`).join(" · ")
               : "—"}
           </Dato>
           <Dato etiqueta="Frecuencia">{s.frecuencia ?? "—"}</Dato>

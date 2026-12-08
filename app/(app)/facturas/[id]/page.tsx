@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Download } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
 import { ContentHeader } from "@/components/layout/content-header";
@@ -37,7 +38,17 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
           { texto: "Facturas", href: "/facturas" },
           { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` },
         ]}
-        acciones={<EstadoFacturaBadge estado={f.estado} />}
+        acciones={
+          <div className="flex items-center gap-2">
+            <a
+              href={`/facturas/${f.id}/pdf`}
+              className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:opacity-90"
+            >
+              <Download className="h-4 w-4" /> Descargar PDF
+            </a>
+            <EstadoFacturaBadge estado={f.estado} />
+          </div>
+        }
       />
 
       <form action={guardarFactura} className="flex flex-col gap-4">

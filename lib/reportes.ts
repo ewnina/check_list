@@ -51,3 +51,43 @@ export async function cargarServicios(supabase: Supabase, filtros: Filtros) {
     );
   });
 }
+
+/** Datos completos de un reporte de servicio terminado (o null si no existe o no se puede ver). */
+export async function cargarReporte(supabase: Supabase, servicioId: number) {
+  const { data: s } = await supabase
+    .from("servicios")
+    .select(
+      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, resumen_enviado_at, sedes(nombre, direccion), facturas(solicitudes(id, clientes(nombre, email)))",
+    )
+    .eq("id", servicioId)
+    .single();
+  if (!s || s.estado !== "terminado") return null;
+
+  const [{ data: personal }, { data: visitas }, { data: nombresData }] = await Promise.all([
+    supabase.from("servicio_personal").select("perfil_id, funcion").eq("servicio_id", s.id),
+    supabase
+      .from("servicio_visitas")
+      .select(
+        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, supervisor_id, areas(nombre), hallazgo_fotos(id, storage_path))",
+      )
+      .eq("servicio_id", s.id)
+      .order("fecha")
+      .order("id"),
+    supabase.rpc("nombres_servicio", { p_servicio: s.id }),
+  ]);
+
+  const nombres = new Map<string, string>((nombresData ?? []).map((n: any) => [n.perfil_id, n.nombre]));
+
+  const rutas: string[] = [];
+  for (const v of (visitas ?? []) as any[])
+    for (const h of v.hallazgos ?? []) for (const f of h.hallazgo_fotos ?? []) rutas.push(f.storage_path);
+  if (s.receptor_firma_url) rutas.push(s.receptor_firma_url);
+
+  const urls = new Map<string, string>();
+  if (rutas.length) {
+    const { data: firmadas } = await supabase.storage.from("evidencias").createSignedUrls(rutas, 3600);
+    for (const f of firmadas ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl);
+  }
+
+  return { s: s as any, personal: (personal ?? []) as any[], visitas: (visitas ?? []) as any[], nombres, urls };
+}
