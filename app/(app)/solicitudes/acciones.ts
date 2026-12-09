@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { EMPLEADOS, fallo, idDe, requireRol, requireSesion } from "@/lib/auth";
+import { EMPLEADOS, fallo, idDe, rechazar, requireRol, requireSesion } from "@/lib/auth";
 
 // ---------- 1. Solicitud ----------
 export async function crearSolicitud(formData: FormData) {
@@ -91,21 +91,10 @@ export async function agregarArea(formData: FormData) {
   revalidatePath(`/evaluaciones/${evaluacionId}`);
 }
 
-export async function guardarEvaluacion(formData: FormData) {
-  const { supabase } = await requireRol(...EMPLEADOS);
-  const evaluacionId = idDe(formData, "evaluacion_id");
-  const finalizar = formData.get("finalizar") === "1";
+type Supabase = Awaited<ReturnType<typeof requireRol>>["supabase"];
 
-  const { data: ev } = await supabase
-    .from("evaluaciones")
-    .select("solicitud_id, completada")
-    .eq("id", evaluacionId)
-    .single();
-  if (!ev) throw new Error("Evaluación no encontrada");
-  if (ev.completada) throw new Error("La evaluación ya fue finalizada");
-  const solicitudId = ev.solicitud_id;
-
-  // Campos con nombre r_<area>_<item> (Ok/No/NA) y o_<area>_<item> (observación)
+// Campos con nombre r_<area>_<item> (Ok/No/NA) y o_<area>_<item> (observación)
+async function guardarAvance(supabase: Supabase, formData: FormData, evaluacionId: number, finalizar = false) {
   const respuestas: {
     evaluacion_id: number;
     area_id: number;
@@ -144,6 +133,69 @@ export async function guardarEvaluacion(formData: FormData) {
     })
     .eq("id", evaluacionId);
   if (error) fallo("guardarEvaluacion", error);
+}
+
+export async function eliminarArea(formData: FormData) {
+  const { supabase } = await requireRol(...EMPLEADOS);
+  const evaluacionId = idDe(formData, "evaluacion_id");
+  const areaId = idDe(formData, "area_id");
+  const ruta = `/evaluaciones/${evaluacionId}`;
+
+  const { data: ev } = await supabase
+    .from("evaluaciones")
+    .select("completada, solicitudes(sede_id)")
+    .eq("id", evaluacionId)
+    .single();
+  if (!ev) rechazar("/evaluaciones", "Evaluación no encontrada.");
+  if (ev.completada) rechazar(ruta, "La evaluación ya fue finalizada: no se pueden eliminar áreas.");
+
+  await guardarAvance(supabase, formData, evaluacionId);
+
+  const { data: area } = await supabase.from("areas").select("id, sede_id, nombre").eq("id", areaId).single();
+  if (!area || area.sede_id !== (ev.solicitudes as any)?.sede_id) rechazar(ruta, "Área no encontrada.");
+
+  const enUso = `El área «${area.nombre}» ya se usa en otra evaluación, cotización, factura o servicio y no se puede eliminar.`;
+  const [otras, cot, fac] = await Promise.all([
+    supabase.from("evaluacion_respuestas").select("id", { count: "exact", head: true }).eq("area_id", areaId).neq("evaluacion_id", evaluacionId),
+    supabase.from("cotizacion_lineas").select("id", { count: "exact", head: true }).eq("area_id", areaId),
+    supabase.from("factura_lineas").select("id", { count: "exact", head: true }).eq("area_id", areaId),
+  ]);
+  if (otras.error) fallo("eliminarArea/otras", otras.error);
+  if (cot.error) fallo("eliminarArea/cotizaciones", cot.error);
+  if (fac.error) fallo("eliminarArea/facturas", fac.error);
+  if (otras.count || cot.count || fac.count) rechazar(ruta, enUso);
+
+  const { error: eResp } = await supabase
+    .from("evaluacion_respuestas")
+    .delete()
+    .eq("evaluacion_id", evaluacionId)
+    .eq("area_id", areaId);
+  if (eResp) fallo("eliminarArea/respuestas", eResp);
+
+  const { error } = await supabase.from("areas").delete().eq("id", areaId);
+  if (error) {
+    if (error.code === "23503") rechazar(ruta, enUso);
+    fallo("eliminarArea", error);
+  }
+
+  revalidatePath(ruta);
+}
+
+export async function guardarEvaluacion(formData: FormData) {
+  const { supabase } = await requireRol(...EMPLEADOS);
+  const evaluacionId = idDe(formData, "evaluacion_id");
+  const finalizar = formData.get("finalizar") === "1";
+
+  const { data: ev } = await supabase
+    .from("evaluaciones")
+    .select("solicitud_id, completada")
+    .eq("id", evaluacionId)
+    .single();
+  if (!ev) throw new Error("Evaluación no encontrada");
+  if (ev.completada) throw new Error("La evaluación ya fue finalizada");
+  const solicitudId = ev.solicitud_id;
+
+  await guardarAvance(supabase, formData, evaluacionId, finalizar);
 
   if (finalizar) {
     const { error: e2 } = await supabase

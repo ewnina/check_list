@@ -2,12 +2,21 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireSesion } from "@/lib/auth";
 import { ContentHeader } from "@/components/layout/content-header";
-import { agregarArea, guardarEvaluacion } from "@/app/(app)/solicitudes/acciones";
+import { AvisoError } from "@/components/layout/aviso-error";
+import { BotonEliminarArea } from "@/components/layout/boton-eliminar-area";
+import { agregarArea, eliminarArea, guardarEvaluacion } from "@/app/(app)/solicitudes/acciones";
 
 const campo = "border rounded px-3 py-2 bg-card";
 
-async function Checklist({ params }: { params: Promise<{ id: string }> }) {
+async function Checklist({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { id } = await params;
+  const { error } = await searchParams;
   const { supabase, esEmpleado } = await requireSesion();
 
   const { data: ev } = await supabase
@@ -49,6 +58,8 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
           { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` },
         ]}
       />
+
+      <AvisoError mensaje={error} />
 
       {/* Agregar áreas de la sede (Cocina, Comedor...) */}
       {!soloLectura && (
@@ -98,7 +109,10 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
           <fieldset disabled={soloLectura} className="flex flex-col gap-6">
             {areas.map((a: any) => (
               <section key={a.id} className="overflow-hidden rounded bg-card shadow-card">
-                <h2 className="bg-muted px-3 py-2 font-semibold">{a.nombre}</h2>
+                <div className="flex items-center justify-between gap-2 bg-muted px-3 py-2">
+                  <h2 className="font-semibold">{a.nombre}</h2>
+                  {!soloLectura && <BotonEliminarArea accion={eliminarArea} areaId={a.id} nombre={a.nombre} />}
+                </div>
                 <div className="divide-y">
                   {items
                     ?.filter((i: any) => i.tipo_area_id === a.tipo_area_id)
@@ -163,10 +177,16 @@ async function Checklist({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function EvaluacionPage({ params }: { params: Promise<{ id: string }> }) {
+export default function EvaluacionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando checklist...</p>}>
-      <Checklist params={params} />
+      <Checklist params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
