@@ -417,7 +417,7 @@ RLS está activo en **todas** las tablas.
 
 `evaluacion_respuestas` y `servicio_personal`: select en cadena, solo si puede ver el registro padre (`migracion_servicio_rls.sql`).
 
-Un cliente solo ve su propio `perfiles`; para los nombres del personal de un servicio usa la función `nombres_servicio(p_servicio)` (`migracion_resumen.sql`).
+Cada usuario puede actualizar su propia fila de `perfiles` (`migracion_perfil_propio.sql`); el trigger `trg_proteger_cambio_rol` le impide cambiar su rol o empresa. Un cliente solo ve su propio `perfiles`; para los nombres del personal de un servicio usa la función `nombres_servicio(p_servicio)` (`migracion_resumen.sql`).
 
 ## Storage
 

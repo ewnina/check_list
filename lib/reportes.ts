@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import { mesActual } from "@/lib/listas";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -10,10 +11,12 @@ function uno(valor: string | string[] | undefined) {
   return Array.isArray(valor) ? valor[0] : valor;
 }
 
+/** Sin parámetro de fecha = mes actual; con parámetro vacío = sin límite. */
 export function leerFiltros(sp: Record<string, string | string[] | undefined>): Filtros {
+  const mes = mesActual();
   const cliente = Number(uno(sp.cliente));
-  const desde = uno(sp.desde) ?? "";
-  const hasta = uno(sp.hasta) ?? "";
+  const desde = sp.desde === undefined ? mes.desde : (uno(sp.desde) ?? "");
+  const hasta = sp.hasta === undefined ? mes.hasta : (uno(sp.hasta) ?? "");
   return {
     cliente: Number.isInteger(cliente) && cliente > 0 ? cliente : null,
     desde: FECHA.test(desde) ? desde : null,
@@ -21,11 +24,12 @@ export function leerFiltros(sp: Record<string, string | string[] | undefined>): 
   };
 }
 
+/** Las fechas siempre se incluyen (aunque vacías) para que "sin límite" se conserve al exportar o paginar. */
 export function filtrosAQuery(f: Filtros) {
   const q = new URLSearchParams();
   if (f.cliente) q.set("cliente", String(f.cliente));
-  if (f.desde) q.set("desde", f.desde);
-  if (f.hasta) q.set("hasta", f.hasta);
+  q.set("desde", f.desde ?? "");
+  q.set("hasta", f.hasta ?? "");
   return q.toString();
 }
 

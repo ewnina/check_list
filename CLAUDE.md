@@ -98,6 +98,7 @@ Layout: sidebar oscuro a la izquierda (250px, colapsable a 72px y drawer en móv
 | info | `#17a2b8` | En evaluación |
 | warning | `#ffc107` | Pendiente |
 | danger | `#dc3545` | No, errores, eliminar |
+| brand | `#60B0E0` (texto `#203870`) | Celeste y azul marino del logo: encabezados de tablas (`bg-brand text-brand-foreground`) |
 | sidebar-bg | `#343a40` | Fondo del sidebar y del brand |
 | sidebar-text | `#c2c7d0` | Texto del menú |
 | sidebar-hover | `#494e53` | Hover del menú |
@@ -118,15 +119,29 @@ Layout: sidebar oscuro a la izquierda (250px, colapsable a 72px y drawer en móv
 
 Úsalo siempre con `next/image` desde la copia local, con `alt="Cleanerfumi"`, y no alteres sus colores. Sobre el fondo oscuro del sidebar, ponlo dentro de un recuadro blanco si no se lee bien.
 
+## Listas (tablas con filtros y paginación)
+
+Toda lista nueva usa las mismas piezas (ver `app/(app)/solicitudes/page.tsx` como modelo):
+- `lib/listas.ts`: lee los parámetros de la URL (`leerBase`), arma los enlaces (`hrefLista`), el rango de filas (`rangoFilas`) y los mensajes de lista vacía. Los filtros viajan por GET (funcionan sin JavaScript) y se limpian con `limpiarBusqueda` antes de usarse en `.or(...)`.
+- `components/layout/`: `FiltrosLista`, `TablaDatos` (encabezado `bg-brand`, filas alternadas, columnas que se ocultan por ancho), `Paginacion` y `AccionIcono`/`Acciones` (acciones con ícono, `cursor-pointer`, `title` y `aria-label`).
+- Paginación en el servidor con `count: "exact"` y `.range()`; si la página queda fuera de rango (`PGRST103`) se redirige a la primera.
+- Las listas con fechas (solicitudes, evaluaciones, facturas, servicios, reportes, comprobantes NCF) arrancan con el **mes actual** en Desde/Hasta; con las fechas vacías se ve todo. Las demás (clientes, usuarios, plagas, productos) no filtran por fecha.
+- Edición en línea (usuarios, plagas, productos): los campos de cada fila apuntan a su formulario con el atributo `form="..."`; no se anidan `<form>`.
+- Sin tabla: `admin/checklist` (jerarquía tipo → ítems) y las 5 últimas solicitudes del dashboard.
+
 ## Menú por rol (`lib/menu.ts`)
 
-| Rol | Opciones |
-|---|---|
-| admin | Dashboard · Solicitudes · Evaluaciones · Facturas · Servicios · Reportes · Clientes y sedes · Usuarios y roles · Control de NCF · Catálogo de plagas · Catálogo de productos · Catálogo de checklist |
-| supervisor, tecnico | Dashboard · Solicitudes · Evaluaciones · Servicios · Reportes |
-| cliente | Dashboard · Mis solicitudes · Mis facturas · Mis reportes |
+El menú lateral está agrupado en secciones (acordeón: solo está expandida la sección de la página activa y al abrir otra con un clic se cierra la anterior; en el sidebar contraído se ven solo los íconos con una línea separadora):
 
-El menú se define en un solo archivo de configuración con `{ titulo, href, icono, roles[] }`. Ocultar una opción del menú **no** sustituye la verificación de rol en la página.
+| Sección | admin | supervisor, tecnico | cliente |
+|---|---|---|---|
+| (sin título) | Dashboard | Dashboard | Dashboard |
+| Operación | Solicitudes · Evaluaciones · Servicios · Reportes | Solicitudes · Evaluaciones · Servicios · Reportes | Mis solicitudes · Mis reportes |
+| Facturación | Facturas · Control de NCF | — | Mis facturas |
+| Administración | Clientes y sedes · Usuarios y roles | — | — |
+| Catálogos | Catálogo de checklist · Catálogo de plagas · Catálogo de productos | — | — |
+
+El menú se define en un solo archivo de configuración con `{ titulo, href, icono, seccion, roles[] }`; las secciones sin opciones para el rol no se muestran. Ocultar una opción del menú **no** sustituye la verificación de rol en la página.
 
 ## Estructura
 
@@ -206,6 +221,7 @@ Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE
 - [x] **5. Resumen al cliente**: `/reportes` y `/reportes/[id]` con el formato del reporte en papel, PDF descargable (`/reportes/[id]/pdf`, `@react-pdf/renderer`, `lib/pdf/`) e imprimible desde el navegador. El cliente solo ve servicios terminados de su empresa. El envío es manual: botón «Enviar por correo» (mailto con el enlace) y «Marcar como enviado» (`resumen_enviado_at`). Falta, si se quiere, envío automático con un proveedor de correo. Los nombres del personal salen de `nombres_servicio()` (`migracion_resumen.sql`)
 - [x] Panel de administración: clientes y sedes (con áreas), usuarios y roles (`migracion_perfiles_rol.sql`), catálogo de checklist
 - [x] Dashboard: solicitudes por estado, servicios y visitas del mes (empleados), últimas solicitudes
+- [x] **Menú de usuario** (barra superior) con «Mi perfil» (`/perfil`, cualquier rol edita su nombre y teléfono; `migracion_perfil_propio.sql`), «Usuarios» (solo admin) y «Cerrar sesión»
 - [x] **Catálogo de plagas** (`/admin/plagas`, `migracion_plagas.sql`): lista administrable que alimenta las casillas de la solicitud y la lista de sugerencias de `plaga_objetivo` en productos aplicados. `solicitudes.plagas` y `aplicaciones.plaga_objetivo` siguen siendo texto (se guarda el nombre)
 - [x] **Catálogo de productos** (`/admin/productos`, `migracion_productos.sql`): nombre, ingrediente activo, dosis sugerida, método y registro sanitario. Al registrar una aplicación con un producto del catálogo se completan los campos vacíos; `aplicaciones` sigue guardando texto. No se sembraron productos (las dosis las define la empresa)
 - [x] **Control de NCF** (`/admin/ncf`, `lib/ncf.ts`, `migracion_ncf.sql`): secuencias autorizadas por la DGII (tipo, rango, vencimiento) con alertas; el cliente tiene `requiere_ncf` y `tipo_ncf`; el NCF se asigna al emitir con `asignar_ncf()` (atómico, no se reutiliza ni al anular). Solo tipos B (no e-CF)

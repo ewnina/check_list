@@ -1,22 +1,31 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ItemMenu } from "@/lib/menu";
+import type { GrupoMenu } from "@/lib/menu";
 import { ICONOS } from "./iconos";
 import { Logo } from "./logo";
 
 type Props = {
-  items: Omit<ItemMenu, "roles">[];
+  grupos: GrupoMenu[];
   colapsado: boolean;
   movilAbierto: boolean;
   onCerrar: () => void;
 };
 
-export function Sidebar({ items, colapsado, movilAbierto, onCerrar }: Props) {
+export function Sidebar({ grupos, colapsado, movilAbierto, onCerrar }: Props) {
   const pathname = usePathname();
+  const esActivo = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+  const seccionActiva = grupos.find((g) => g.titulo && g.items.some((i) => esActivo(i.href)))?.id ?? null;
+  const [abierto, setAbierto] = useState<string | null>(seccionActiva);
+
+  useEffect(() => {
+    setAbierto(seccionActiva);
+  }, [seccionActiva]);
 
   return (
     <>
@@ -30,7 +39,7 @@ export function Sidebar({ items, colapsado, movilAbierto, onCerrar }: Props) {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[250px] print:hidden flex-col bg-sidebar-bg text-sidebar-text transition-all duration-200",
+          "fixed inset-y-0 left-0 z-40 flex w-[250px] flex-col bg-sidebar-bg text-sidebar-text transition-all duration-200 print:hidden",
           colapsado ? "lg:w-[72px]" : "lg:w-[250px]",
           movilAbierto ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         )}
@@ -49,31 +58,57 @@ export function Sidebar({ items, colapsado, movilAbierto, onCerrar }: Props) {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-2">
-          <ul className="flex flex-col gap-1">
-            {items.map((item) => {
-              const Icono = ICONOS[item.icono];
-              const activo = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <li key={`${item.href}-${item.titulo}`}>
-                  <Link
-                    href={item.href}
-                    onClick={onCerrar}
-                    title={item.titulo}
-                    className={cn(
-                      "flex items-center gap-3 rounded px-3 py-2 text-sm transition-colors",
-                      colapsado && "lg:justify-center lg:px-0",
-                      activo
-                        ? "bg-primary text-primary-foreground"
-                        : "hover:bg-sidebar-hover hover:text-white",
-                    )}
-                  >
-                    <Icono className="h-5 w-5 shrink-0" />
-                    <span className={cn(colapsado && "lg:hidden")}>{item.titulo}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          {grupos.map((grupo, indice) => {
+            const expandido = !grupo.titulo || abierto === grupo.id;
+
+            return (
+              <div key={grupo.id} className={cn(indice > 0 && "mt-2")}>
+                {grupo.titulo && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAbierto((actual) => (actual === grupo.id ? null : grupo.id))}
+                      aria-expanded={expandido}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-text/60 hover:text-white",
+                        colapsado && "lg:hidden",
+                      )}
+                    >
+                      {grupo.titulo}
+                      <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !expandido && "-rotate-90")} />
+                    </button>
+                    {colapsado && <hr className="mx-2 hidden border-sidebar-hover lg:block" />}
+                  </>
+                )}
+
+                <ul className={cn("flex flex-col gap-1", !expandido && "hidden", !expandido && colapsado && "lg:flex")}>
+                  {grupo.items.map((item) => {
+                    const Icono = ICONOS[item.icono];
+                    const activo = esActivo(item.href);
+                    return (
+                      <li key={`${item.href}-${item.titulo}`}>
+                        <Link
+                          href={item.href}
+                          onClick={onCerrar}
+                          title={item.titulo}
+                          className={cn(
+                            "flex items-center gap-3 rounded px-3 py-2 text-sm transition-colors",
+                            colapsado && "lg:justify-center lg:px-0",
+                            activo
+                              ? "bg-primary text-primary-foreground"
+                              : "hover:bg-sidebar-hover hover:text-white",
+                          )}
+                        >
+                          <Icono className="h-5 w-5 shrink-0" />
+                          <span className={cn(colapsado && "lg:hidden")}>{item.titulo}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
         </nav>
       </aside>
     </>

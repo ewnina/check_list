@@ -14,33 +14,59 @@ export type IconoMenu =
   | "plagas"
   | "productos";
 
+export type Seccion = "principal" | "operacion" | "facturacion" | "administracion" | "catalogos";
+
 export type ItemMenu = {
   titulo: string;
   href: string;
   icono: IconoMenu;
+  seccion: Seccion;
   roles: Rol[];
 };
+
+/** Item ya filtrado por rol, listo para enviarse al cliente. */
+export type ItemVisible = Omit<ItemMenu, "roles" | "seccion">;
+
+export type GrupoMenu = { id: Seccion; titulo: string | null; items: ItemVisible[] };
+
+const SECCIONES: { id: Seccion; titulo: string | null }[] = [
+  { id: "principal", titulo: null },
+  { id: "operacion", titulo: "Operación" },
+  { id: "facturacion", titulo: "Facturación" },
+  { id: "administracion", titulo: "Administración" },
+  { id: "catalogos", titulo: "Catálogos" },
+];
 
 const empleados: Rol[] = ["admin", "supervisor", "tecnico"];
 
 export const MENU: ItemMenu[] = [
-  { titulo: "Dashboard", href: "/dashboard", icono: "dashboard", roles: ["admin", "supervisor", "tecnico", "cliente"] },
-  { titulo: "Solicitudes", href: "/solicitudes", icono: "solicitudes", roles: empleados },
-  { titulo: "Mis solicitudes", href: "/solicitudes", icono: "solicitudes", roles: ["cliente"] },
-  { titulo: "Evaluaciones", href: "/evaluaciones", icono: "evaluaciones", roles: empleados },
-  { titulo: "Facturas", href: "/facturas", icono: "facturas", roles: ["admin"] },
-  { titulo: "Mis facturas", href: "/facturas", icono: "facturas", roles: ["cliente"] },
-  { titulo: "Servicios", href: "/servicios", icono: "servicios", roles: empleados },
-  { titulo: "Reportes", href: "/reportes", icono: "reportes", roles: empleados },
-  { titulo: "Mis reportes", href: "/reportes", icono: "reportes", roles: ["cliente"] },
-  { titulo: "Clientes y sedes", href: "/admin/clientes", icono: "clientes", roles: ["admin"] },
-  { titulo: "Usuarios y roles", href: "/admin/usuarios", icono: "usuarios", roles: ["admin"] },
-  { titulo: "Catálogo de plagas", href: "/admin/plagas", icono: "plagas", roles: ["admin"] },
-  { titulo: "Catálogo de productos", href: "/admin/productos", icono: "productos", roles: ["admin"] },
-  { titulo: "Control de NCF", href: "/admin/ncf", icono: "ncf", roles: ["admin"] },
-  { titulo: "Catálogo de checklist", href: "/admin/checklist", icono: "catalogo", roles: ["admin"] },
+  { titulo: "Dashboard", href: "/dashboard", icono: "dashboard", seccion: "principal", roles: ["admin", "supervisor", "tecnico", "cliente"] },
+
+  { titulo: "Solicitudes", href: "/solicitudes", icono: "solicitudes", seccion: "operacion", roles: empleados },
+  { titulo: "Mis solicitudes", href: "/solicitudes", icono: "solicitudes", seccion: "operacion", roles: ["cliente"] },
+  { titulo: "Evaluaciones", href: "/evaluaciones", icono: "evaluaciones", seccion: "operacion", roles: empleados },
+  { titulo: "Servicios", href: "/servicios", icono: "servicios", seccion: "operacion", roles: empleados },
+  { titulo: "Reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: empleados },
+  { titulo: "Mis reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: ["cliente"] },
+
+  { titulo: "Facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["admin"] },
+  { titulo: "Mis facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["cliente"] },
+  { titulo: "Control de NCF", href: "/admin/ncf", icono: "ncf", seccion: "facturacion", roles: ["admin"] },
+
+  { titulo: "Clientes y sedes", href: "/admin/clientes", icono: "clientes", seccion: "administracion", roles: ["admin"] },
+  { titulo: "Usuarios y roles", href: "/admin/usuarios", icono: "usuarios", seccion: "administracion", roles: ["admin"] },
+
+  { titulo: "Catálogo de checklist", href: "/admin/checklist", icono: "catalogo", seccion: "catalogos", roles: ["admin"] },
+  { titulo: "Catálogo de plagas", href: "/admin/plagas", icono: "plagas", seccion: "catalogos", roles: ["admin"] },
+  { titulo: "Catálogo de productos", href: "/admin/productos", icono: "productos", seccion: "catalogos", roles: ["admin"] },
 ];
 
-export function menuParaRol(rol: Rol) {
-  return MENU.filter((i) => i.roles.includes(rol)).map(({ roles: _roles, ...resto }) => resto);
+export function menuParaRol(rol: Rol): GrupoMenu[] {
+  return SECCIONES.map(({ id, titulo }) => ({
+    id,
+    titulo,
+    items: MENU.filter((i) => i.seccion === id && i.roles.includes(rol)).map(
+      ({ roles: _roles, seccion: _seccion, ...resto }) => resto,
+    ),
+  })).filter((g) => g.items.length > 0);
 }

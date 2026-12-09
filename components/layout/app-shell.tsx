@@ -2,25 +2,25 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import type { ItemMenu } from "@/lib/menu";
+import type { GrupoMenu } from "@/lib/menu";
 import { Sidebar } from "./sidebar";
 import { Navbar } from "./navbar";
 
 type Props = {
-  items: Omit<ItemMenu, "roles">[];
+  grupos: GrupoMenu[];
   nombre: string;
   rol: string;
   children: React.ReactNode;
 };
 
-export function AppShell({ items, nombre, rol, children }: Props) {
+export function AppShell({ grupos, nombre, rol, children }: Props) {
   const [colapsado, setColapsado] = useState(false);
   const [movilAbierto, setMovilAbierto] = useState(false);
 
   return (
     <div className="min-h-screen bg-background">
       <Sidebar
-        items={items}
+        grupos={grupos}
         colapsado={colapsado}
         movilAbierto={movilAbierto}
         onCerrar={() => setMovilAbierto(false)}
@@ -40,7 +40,7 @@ export function AppShell({ items, nombre, rol, children }: Props) {
           onAbrirMovil={() => setMovilAbierto(true)}
         />
 
-        <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4">{children}</main>
+        <main className="mx-auto flex w-full flex-1 flex-col gap-5 p-4">{children}</main>
 
         <footer className="border-t bg-navbar print:hidden px-4 py-3 text-xs text-muted-foreground">
           © {new Date().getFullYear()} Cleanerfumi · Control de plagas

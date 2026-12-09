@@ -29,6 +29,7 @@ export default {
         success: token("success"),
         info: token("info"),
         warning: token("warning"),
+        brand: token("brand"),
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

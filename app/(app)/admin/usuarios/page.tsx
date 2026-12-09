@@ -1,10 +1,24 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { Save } from "lucide-react";
 import { requireRol, type Rol } from "@/lib/auth";
-import { Card } from "@/components/layout/card";
+import {
+  hayFiltros as hayFiltrosDe,
+  hrefLista,
+  leerBase,
+  mensajeVacio,
+  rangoFilas,
+  uno,
+  type Params,
+} from "@/lib/listas";
 import { ContentHeader } from "@/components/layout/content-header";
+import { FiltrosLista } from "@/components/layout/filtros-lista";
+import { Paginacion } from "@/components/layout/paginacion";
+import { TablaDatos, type Columna } from "@/components/layout/tabla";
 import { actualizarUsuario } from "./acciones";
 
-const campo = "border rounded px-3 py-2 bg-card w-full";
+const RUTA = "/admin/usuarios";
+const entrada = "w-full min-w-32 rounded border bg-card px-2 py-1.5";
 
 const ROLES: { valor: Rol; texto: string }[] = [
   { valor: "admin", texto: "Administrador" },
@@ -13,18 +27,103 @@ const ROLES: { valor: Rol; texto: string }[] = [
   { valor: "cliente", texto: "Cliente" },
 ];
 
-async function Lista() {
+async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
+  const sp = await searchParams;
+  const b = leerBase(sp);
+  const rol = ROLES.some((r) => r.valor === uno(sp.rol)) ? uno(sp.rol) : "";
   const { supabase, user } = await requireRol("admin");
+  const filas = rangoFilas(b);
 
-  const [{ data: usuarios }, { data: clientes }] = await Promise.all([
-    supabase
-      .from("perfiles")
-      .select("id, nombre, rol, cliente_id, telefono")
-      .order("nombre"),
+  let consulta = supabase
+    .from("perfiles")
+    .select("id, nombre, rol, cliente_id, telefono", { count: "exact" })
+    .order("nombre")
+    .range(filas.desde, filas.hasta);
+  if (rol) consulta = consulta.eq("rol", rol);
+  if (b.q) consulta = consulta.ilike("nombre", `%${b.q}%`);
+
+  const [{ data: usuarios, count, error }, { data: clientes }, { count: sinEmpresa }] = await Promise.all([
+    consulta,
     supabase.from("clientes").select("id, nombre").order("nombre"),
+    supabase.from("perfiles").select("id", { count: "exact", head: true }).eq("rol", "cliente").is("cliente_id", null),
   ]);
 
-  const sinEmpresa = (usuarios ?? []).filter((u: any) => u.rol === "cliente" && !u.cliente_id);
+  const href = (n: number) => hrefLista(RUTA, b, { rol }, n);
+  if (error?.code === "PGRST103") redirect(href(1));
+  if (error) {
+    console.error("[usuarios/lista]", error.message);
+    throw new Error("No se pudieron cargar los usuarios.");
+  }
+
+  const total = count ?? 0;
+  const conFiltros = hayFiltrosDe(b, [rol]);
+  const idForm = (id: string) => `usuario-${id}`;
+
+  const columnas: Columna<any>[] = [
+    {
+      titulo: "Nombre",
+      celda: (u) => (
+        <label className="flex flex-col gap-0.5">
+          {u.id === user.id && <span className="text-xs text-muted-foreground">(tú)</span>}
+          <input form={idForm(u.id)} name="nombre" required defaultValue={u.nombre} className={entrada} aria-label="Nombre" />
+        </label>
+      ),
+    },
+    {
+      titulo: "Teléfono",
+      desde: "md",
+      celda: (u) => (
+        <input form={idForm(u.id)} name="telefono" type="tel" defaultValue={u.telefono ?? ""} className={entrada} aria-label="Teléfono" />
+      ),
+    },
+    {
+      titulo: "Rol",
+      celda: (u) =>
+        u.id === user.id ? (
+          <>
+            <input form={idForm(u.id)} type="hidden" name="rol" value="admin" />
+            <select disabled defaultValue="admin" className={`${entrada} bg-muted`} aria-label="Rol">
+              <option value="admin">Administrador</option>
+            </select>
+          </>
+        ) : (
+          <select form={idForm(u.id)} name="rol" defaultValue={u.rol} className={entrada} aria-label="Rol">
+            {ROLES.map((r) => (
+              <option key={r.valor} value={r.valor}>{r.texto}</option>
+            ))}
+          </select>
+        ),
+    },
+    {
+      titulo: "Empresa (solo cliente)",
+      desde: "sm",
+      celda: (u) => (
+        <select form={idForm(u.id)} name="cliente_id" defaultValue={u.cliente_id ?? ""} className={entrada} aria-label="Empresa">
+          <option value="">— Sin empresa —</option>
+          {clientes?.map((c: any) => (
+            <option key={c.id} value={c.id}>{c.nombre}</option>
+          ))}
+        </select>
+      ),
+    },
+    {
+      titulo: "Acciones",
+      soloLector: true,
+      derecha: true,
+      celda: (u) => (
+        <form id={idForm(u.id)} action={actualizarUsuario} className="flex justify-end">
+          <input type="hidden" name="perfil_id" value={u.id} />
+          <button
+            title={`Guardar cambios de ${u.nombre}`}
+            aria-label={`Guardar cambios de ${u.nombre}`}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded text-primary hover:bg-primary/10"
+          >
+            <Save className="h-4 w-4" />
+          </button>
+        </form>
+      ),
+    },
+  ];
 
   return (
     <>
@@ -34,76 +133,39 @@ async function Lista() {
         migas={[{ texto: "Administración" }, { texto: "Usuarios y roles" }]}
       />
 
-      {sinEmpresa.length > 0 && (
+      {!!sinEmpresa && (
         <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
-          {sinEmpresa.length} {sinEmpresa.length === 1 ? "usuario cliente no tiene" : "usuarios cliente no tienen"} empresa
-          asignada y no {sinEmpresa.length === 1 ? "puede" : "pueden"} crear solicitudes.
+          {sinEmpresa} {sinEmpresa === 1 ? "usuario cliente no tiene" : "usuarios cliente no tienen"} empresa asignada y no{" "}
+          {sinEmpresa === 1 ? "puede" : "pueden"} crear solicitudes.
         </p>
       )}
 
+      <FiltrosLista
+        q={{ valor: b.q, placeholder: "Nombre" }}
+        selects={[{ nombre: "rol", etiqueta: "Rol", valor: rol, opciones: ROLES.map((r) => ({ valor: r.valor, texto: r.texto })) }]}
+        por={b.por}
+        hayFiltros={conFiltros}
+        limpiarHref={RUTA}
+      />
+
       <div className="flex flex-col gap-3">
-        {usuarios?.map((u: any) => {
-          const esYo = u.id === user.id;
-          return (
-            <Card key={u.id}>
-              <form action={actualizarUsuario} className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.5fr_auto] lg:items-end">
-                <input type="hidden" name="perfil_id" value={u.id} />
-
-                <label className="flex flex-col gap-1">
-                  Nombre {esYo && <span className="text-xs text-muted-foreground">(tú)</span>}
-                  <input name="nombre" required defaultValue={u.nombre} className={campo} />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  Teléfono
-                  <input name="telefono" type="tel" defaultValue={u.telefono ?? ""} className={campo} />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  Rol
-                  {esYo ? (
-                    <>
-                      <input type="hidden" name="rol" value="admin" />
-                      <select disabled defaultValue="admin" className={`${campo} bg-muted`}>
-                        <option value="admin">Administrador</option>
-                      </select>
-                    </>
-                  ) : (
-                    <select name="rol" defaultValue={u.rol} className={campo}>
-                      {ROLES.map((r) => (
-                        <option key={r.valor} value={r.valor}>{r.texto}</option>
-                      ))}
-                    </select>
-                  )}
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  Empresa (solo rol cliente)
-                  <select name="cliente_id" defaultValue={u.cliente_id ?? ""} className={campo}>
-                    <option value="">— Sin empresa —</option>
-                    {clientes?.map((c: any) => (
-                      <option key={c.id} value={c.id}>{c.nombre}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <button className="rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">
-                  Guardar
-                </button>
-              </form>
-            </Card>
-          );
-        })}
-        {!usuarios?.length && <p className="text-sm text-muted-foreground">No hay usuarios.</p>}
+        <TablaDatos
+          columnas={columnas}
+          filas={usuarios ?? []}
+          clave={(u: any) => u.id}
+          vacio={mensajeVacio("usuarios", b, conFiltros)}
+          minAncho="44rem"
+        />
+        <Paginacion pagina={b.pagina} totalPaginas={Math.max(1, Math.ceil(total / b.por))} total={total} tamano={b.por} hrefDe={href} />
       </div>
     </>
   );
 }
 
-export default function UsuariosPage() {
+export default function UsuariosPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
-      <Lista />
+      <Lista searchParams={searchParams} />
     </Suspense>
   );
 }

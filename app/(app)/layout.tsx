@@ -6,7 +6,7 @@ import { AppShell } from "@/components/layout/app-shell";
 async function Shell({ children }: { children: React.ReactNode }) {
   const { perfil } = await requireSesion();
   return (
-    <AppShell items={menuParaRol(perfil.rol)} nombre={perfil.nombre} rol={perfil.rol}>
+    <AppShell grupos={menuParaRol(perfil.rol)} nombre={perfil.nombre} rol={perfil.rol}>
       {children}
     </AppShell>
   );
