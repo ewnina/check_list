@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const COLORES = {
   primary: "bg-primary text-primary-foreground",
@@ -16,15 +17,24 @@ export function SmallBox({
   icono: Icono,
   color,
   href,
+  activo = false,
 }: {
   valor: number | string;
   titulo: string;
   icono: LucideIcon;
   color: keyof typeof COLORES;
   href?: string;
+  /** Resalta la tarjeta (por ejemplo, la sección seleccionada). */
+  activo?: boolean;
 }) {
   return (
-    <div className={`relative overflow-hidden rounded shadow-card ${COLORES[color]}`}>
+    <div
+      className={cn(
+        "relative overflow-hidden rounded shadow-card",
+        COLORES[color],
+        activo && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
+      )}
+    >
       <div className="p-4">
         <p className="text-3xl font-bold">{valor}</p>
         <p className="text-sm">{titulo}</p>
@@ -33,9 +43,10 @@ export function SmallBox({
       {href && (
         <Link
           href={href}
-          className="flex items-center justify-center gap-1 bg-black/10 py-1 text-xs hover:bg-black/20"
+          aria-current={activo ? "page" : undefined}
+          className="flex cursor-pointer items-center justify-center gap-1 bg-black/10 py-1 text-xs hover:bg-black/20"
         >
-          Más info <ArrowRight className="h-3 w-3" />
+          {activo ? "Viendo" : "Más info"} <ArrowRight className="h-3 w-3" />
         </Link>
       )}
     </div>

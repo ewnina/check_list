@@ -1,10 +1,11 @@
 import { renderToBuffer } from "@react-pdf/renderer";
+import { respuestaPdf } from "@/lib/pdf/respuesta";
 import { notFound } from "next/navigation";
 import { requireSesion } from "@/lib/auth";
 import { cargarLogo } from "@/lib/pdf/empresa";
 import { FacturaPDF, type DatosFactura } from "@/lib/pdf/factura";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const facturaId = Number(id);
   if (!Number.isInteger(facturaId)) notFound();
@@ -55,11 +56,5 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const logo = await cargarLogo();
   const pdf = await renderToBuffer(<FacturaPDF datos={datos} logo={logo} />);
 
-  return new Response(new Uint8Array(pdf), {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="factura-${f.numero ?? f.id}.pdf"`,
-      "Cache-Control": "private, no-store",
-    },
-  });
+  return respuestaPdf(pdf, `factura-${f.numero ?? f.id}.pdf`, request);
 }

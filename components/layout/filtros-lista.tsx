@@ -8,6 +8,8 @@ const campo = "border rounded px-3 py-2 bg-card w-full";
 type Opcion = { valor: string | number; texto: string };
 
 type Props = {
+  /** Parámetros que deben conservarse al filtrar (por ejemplo, la sección seleccionada). */
+  ocultos?: Record<string, string>;
   q?: { valor: string; placeholder: string };
   selects?: { nombre: string; etiqueta: string; valor: string | number; opciones: Opcion[] }[];
   fechas?: { desde: string; hasta: string };
@@ -17,10 +19,13 @@ type Props = {
 };
 
 /** Formulario de filtros por GET (funciona sin JavaScript); al enviarlo se reinicia la paginación. */
-export function FiltrosLista({ q, selects = [], fechas, por, hayFiltros, limpiarHref }: Props) {
+export function FiltrosLista({ q, selects = [], fechas, por, hayFiltros, limpiarHref, ocultos = {} }: Props) {
   return (
     <Card>
       <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
+        {Object.entries(ocultos).map(([nombre, valor]) => (
+          <input key={nombre} type="hidden" name={nombre} value={valor} />
+        ))}
         {q && (
           <label className="flex min-w-48 flex-[2] flex-col gap-1">
             Buscar

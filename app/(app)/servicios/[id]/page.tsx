@@ -1,12 +1,13 @@
 /* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Trash2 } from "lucide-react";
+import { FileText, Trash2 } from "lucide-react";
 import { EMPLEADOS, requireRol } from "@/lib/auth";
 import { EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
+import { BotonVistaPrevia } from "@/components/layout/vista-previa";
 import {
   agregarPersonal,
   agregarVisita,
@@ -94,7 +95,18 @@ async function Detalle({
         titulo={`Servicio #${s.id}`}
         subtitulo={`${sol?.clientes?.nombre} — ${s.sedes?.nombre} · Factura ${(s.facturas as any)?.numero ?? "—"}`}
         migas={[{ texto: "Servicios", href: "/servicios" }, { texto: `#${s.id}` }]}
-        acciones={<EstadoServicioBadge estado={s.estado} />}
+        acciones={
+          <div className="flex items-center gap-2">
+            <a
+              href={`/servicios/${s.id}/certificado`}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+            >
+              <FileText className="h-4 w-4" /> Certificado PDF
+            </a>
+            <BotonVistaPrevia href={`/servicios/${s.id}/certificado`} />
+            <EstadoServicioBadge estado={s.estado} />
+          </div>
+        }
       />
 
       <AvisoError mensaje={error} />

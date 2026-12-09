@@ -1,13 +1,15 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-// Completa estos datos fiscales y de contacto de Cleanerfumi; salen en el encabezado de los PDF.
+// Datos de la empresa que salen en el encabezado de los PDF (tomados del certificado de referencia).
 export const EMPRESA = {
   nombre: "Cleanerfumi",
+  razonSocial: "AGB Corporation Security & Solutions (Cleanerfumi)",
   eslogan: "Control de plagas & Limpieza profesional",
-  rnc: "",
+  rnc: "132408896",
+  registroSanitario: "1747",
   direccion: "",
-  telefono: "",
+  telefono: "849-868-9217",
   email: "",
   web: "www.cleanerfumi.com",
 };
@@ -17,6 +19,15 @@ export async function cargarLogo() {
     return await readFile(path.join(process.cwd(), "public", "logo-cleanerfumi.png"));
   } catch (error) {
     console.error("[pdf/logo]", error);
+    return null;
+  }
+}
+
+/** Imagen opcional de `public/` (por ejemplo la firma o el sello): null si no existe. */
+export async function cargarImagenPublica(nombre: string) {
+  try {
+    return await readFile(path.join(process.cwd(), "public", nombre));
+  } catch {
     return null;
   }
 }

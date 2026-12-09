@@ -2,10 +2,11 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Download } from "lucide-react";
+import { Download, FileText } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { fechaCorta } from "@/lib/fumi";
 import { cargarReporte } from "@/lib/reportes";
+import { BotonVistaPrevia } from "@/components/layout/vista-previa";
 import { Logo } from "@/components/layout/logo";
 import { marcarResumenEnviado } from "../acciones";
 import { BotonImprimir } from "./boton-imprimir";
@@ -66,6 +67,14 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
           >
             <Download className="h-4 w-4" /> Descargar PDF
           </a>
+          <BotonVistaPrevia href={`/reportes/${s.id}/pdf`} />
+          <a
+            href={`/servicios/${s.id}/certificado`}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border bg-card px-4 py-2 text-sm hover:bg-accent"
+          >
+            <FileText className="h-4 w-4" /> Certificado PDF
+          </a>
+          <BotonVistaPrevia href={`/servicios/${s.id}/certificado`} texto="Vista previa del certificado" />
           <BotonImprimir />
         </div>
         {esEmpleado && gestor && (

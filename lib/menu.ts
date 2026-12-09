@@ -12,7 +12,8 @@ export type IconoMenu =
   | "catalogo"
   | "ncf"
   | "plagas"
-  | "productos";
+  | "productos"
+  | "operaciones";
 
 export type Seccion = "principal" | "operacion" | "facturacion" | "administracion" | "catalogos";
 
@@ -46,6 +47,7 @@ export const MENU: ItemMenu[] = [
   { titulo: "Mis solicitudes", href: "/solicitudes", icono: "solicitudes", seccion: "operacion", roles: ["cliente"] },
   { titulo: "Evaluaciones", href: "/evaluaciones", icono: "evaluaciones", seccion: "operacion", roles: empleados },
   { titulo: "Servicios", href: "/servicios", icono: "servicios", seccion: "operacion", roles: empleados },
+  { titulo: "Operaciones", href: "/operaciones", icono: "operaciones", seccion: "operacion", roles: empleados },
   { titulo: "Reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: empleados },
   { titulo: "Mis reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: ["cliente"] },
 

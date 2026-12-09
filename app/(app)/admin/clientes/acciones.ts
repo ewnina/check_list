@@ -38,6 +38,12 @@ function datosCliente(formData: FormData) {
   };
 }
 
+function ubicacionDe(formData: FormData) {
+  const ubicacion = String(formData.get("ubicacion") ?? "interior");
+  if (ubicacion !== "interior" && ubicacion !== "exterior") throw new Error("Ubicación inválida");
+  return ubicacion;
+}
+
 function falloEliminar(contexto: string, error: { code?: string; message: string }): never {
   if (error.code === "23503") {
     console.error(`[${contexto}]`, error.message);
@@ -128,6 +134,7 @@ export async function crearArea(formData: FormData) {
     sede_id: sedeId,
     tipo_area_id: idDe(formData, "tipo_area_id"),
     nombre: obligatorio(formData, "nombre", "El nombre del área"),
+    ubicacion: ubicacionDe(formData),
   });
   if (error) fallo("crearArea", error);
   revalidatePath(`/admin/clientes/${clienteId}`);
@@ -138,5 +145,16 @@ export async function eliminarArea(formData: FormData) {
   const clienteId = idDe(formData, "cliente_id");
   const { error } = await supabase.from("areas").delete().eq("id", idDe(formData, "area_id"));
   if (error) falloEliminar("eliminarArea", error);
+  revalidatePath(`/admin/clientes/${clienteId}`);
+}
+
+export async function actualizarUbicacionArea(formData: FormData) {
+  const { supabase } = await requireRol("admin");
+  const clienteId = idDe(formData, "cliente_id");
+  const { error } = await supabase
+    .from("areas")
+    .update({ ubicacion: ubicacionDe(formData) })
+    .eq("id", idDe(formData, "area_id"));
+  if (error) fallo("actualizarUbicacionArea", error);
   revalidatePath(`/admin/clientes/${clienteId}`);
 }

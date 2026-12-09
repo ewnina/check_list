@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AlertTriangle, CalendarCheck, Download, Eye, FileDown, Receipt, SprayCan } from "lucide-react";
+import { AlertTriangle, CalendarCheck, Download, Eye, FileDown, FileSearch, Receipt, SprayCan } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { fechaCorta, moneda } from "@/lib/fumi";
 import {
@@ -146,6 +146,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (s) => (
         <Acciones>
           <AccionIcono href={`${RUTA}/${s.id}`} titulo={`Ver reporte del servicio #${s.id}`} icono={Eye} />
+          <AccionIcono href={`${RUTA}/${s.id}/pdf?ver=1`} titulo={`Vista previa del reporte del servicio #${s.id}`} icono={FileSearch} nuevaPestana />
           <AccionIcono href={`${RUTA}/${s.id}/pdf`} titulo={`Descargar PDF del servicio #${s.id}`} icono={FileDown} externa />
         </Acciones>
       ),

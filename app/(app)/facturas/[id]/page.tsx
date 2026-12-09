@@ -6,6 +6,7 @@ import { EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
 import { TIPOS_FACTURA, etiquetaNcf } from "@/lib/ncf";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { ContentHeader } from "@/components/layout/content-header";
+import { BotonVistaPrevia } from "@/components/layout/vista-previa";
 import { guardarFactura, cambiarEstadoFactura } from "../acciones";
 
 const campo = "border rounded px-3 py-2 bg-card w-full";
@@ -55,6 +56,7 @@ async function Detalle({
             >
               <Download className="h-4 w-4" /> Descargar PDF
             </a>
+            <BotonVistaPrevia href={`/facturas/${f.id}/pdf`} />
             <EstadoFacturaBadge estado={f.estado} />
           </div>
         }

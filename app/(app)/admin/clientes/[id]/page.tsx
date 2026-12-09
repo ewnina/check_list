@@ -7,6 +7,7 @@ import { ContentHeader } from "@/components/layout/content-header";
 import {
   actualizarCliente,
   actualizarSede,
+  actualizarUbicacionArea,
   crearArea,
   crearSede,
   eliminarArea,
@@ -33,7 +34,7 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: sedes }, { data: tipos }] = await Promise.all([
     supabase
       .from("sedes")
-      .select("id, nombre, direccion, areas(id, nombre, tipo_area_id, tipos_area(nombre))")
+      .select("id, nombre, direccion, areas(id, nombre, ubicacion, tipo_area_id, tipos_area(nombre))")
       .eq("cliente_id", clienteId)
       .order("nombre"),
     supabase.from("tipos_area").select("id, nombre").order("id"),
@@ -71,20 +72,33 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
               <div className="flex flex-col gap-1 text-sm">
                 <p className="text-muted-foreground">Áreas ({s.areas?.length ?? 0})</p>
                 {s.areas?.map((a: any) => (
-                  <form key={a.id} action={eliminarArea} className="flex items-center justify-between gap-2 border-b py-1">
-                    <input type="hidden" name="cliente_id" value={cliente.id} />
-                    <input type="hidden" name="area_id" value={a.id} />
+                  <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-1">
                     <span>
                       {a.nombre} <span className="text-xs text-muted-foreground">· {a.tipos_area?.nombre}</span>
                     </span>
-                    <button className="text-danger hover:underline" aria-label={`Eliminar área ${a.nombre}`}>
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </form>
+                    <div className="flex items-center gap-3">
+                      <form action={actualizarUbicacionArea} className="flex items-center gap-1">
+                        <input type="hidden" name="cliente_id" value={cliente.id} />
+                        <input type="hidden" name="area_id" value={a.id} />
+                        <select name="ubicacion" defaultValue={a.ubicacion} className="rounded border bg-card px-2 py-1 text-xs" aria-label={`Ubicación de ${a.nombre}`}>
+                          <option value="interior">Interior</option>
+                          <option value="exterior">Exterior</option>
+                        </select>
+                        <button className="cursor-pointer text-xs text-primary hover:underline">Guardar</button>
+                      </form>
+                      <form action={eliminarArea}>
+                        <input type="hidden" name="cliente_id" value={cliente.id} />
+                        <input type="hidden" name="area_id" value={a.id} />
+                        <button className="cursor-pointer text-danger hover:underline" aria-label={`Eliminar área ${a.nombre}`}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </form>
+                    </div>
+                  </div>
                 ))}
               </div>
 
-              <form action={crearArea} className="grid gap-2 text-sm sm:grid-cols-[1fr_1fr_auto]">
+              <form action={crearArea} className="grid gap-2 text-sm sm:grid-cols-[1fr_1.4fr_auto_auto]">
                 <input type="hidden" name="cliente_id" value={cliente.id} />
                 <input type="hidden" name="sede_id" value={s.id} />
                 <select name="tipo_area_id" className={campo} aria-label="Tipo de área">
@@ -93,6 +107,10 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
                   ))}
                 </select>
                 <input name="nombre" required placeholder="Nombre del área (ej: Cocina principal)" className={campo} />
+                <select name="ubicacion" className={campo} aria-label="Ubicación" defaultValue="interior">
+                  <option value="interior">Interior</option>
+                  <option value="exterior">Exterior</option>
+                </select>
                 <button className={botonSec}>+ Área</button>
               </form>
 

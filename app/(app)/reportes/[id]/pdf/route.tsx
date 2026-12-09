@@ -1,4 +1,5 @@
 import { renderToBuffer } from "@react-pdf/renderer";
+import { respuestaPdf } from "@/lib/pdf/respuesta";
 import { notFound } from "next/navigation";
 import { requireSesion } from "@/lib/auth";
 import { cargarLogo, descargarImagen } from "@/lib/pdf/empresa";
@@ -7,7 +8,7 @@ import { cargarReporte } from "@/lib/reportes";
 
 const MAX_IMAGENES = 60;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const servicioId = Number(id);
   if (!Number.isInteger(servicioId)) notFound();
@@ -28,11 +29,5 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const logo = await cargarLogo();
   const pdf = await renderToBuffer(<ReportePDF datos={{ ...datos, imagenes }} logo={logo} />);
 
-  return new Response(new Uint8Array(pdf), {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="reporte-servicio-${servicioId}.pdf"`,
-      "Cache-Control": "private, no-store",
-    },
-  });
+  return respuestaPdf(pdf, `reporte-servicio-${servicioId}.pdf`, request);
 }

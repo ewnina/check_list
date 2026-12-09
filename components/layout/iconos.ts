@@ -1,4 +1,5 @@
 import {
+  Activity,
   Bug,
   Building2,
   ClipboardCheck,
@@ -28,4 +29,5 @@ export const ICONOS: Record<IconoMenu, LucideIcon> = {
   ncf: ScrollText,
   plagas: Bug,
   productos: FlaskConical,
+  operaciones: Activity,
 };

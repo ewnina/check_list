@@ -25,7 +25,7 @@ const RUTA = "/admin/productos";
 const campo = "border rounded px-3 py-2 bg-card w-full";
 const entrada = "w-full min-w-28 rounded border bg-card px-2 py-1.5";
 const boton = "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded text-primary hover:bg-primary/10";
-const rejilla = "grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1.4fr_1fr_1fr_1fr_auto]";
+const rejilla = "grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-[1.3fr_1.3fr_1fr_1.2fr_1fr_1fr_auto]";
 
 async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
@@ -37,7 +37,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("productos")
-    .select("id, nombre, ingrediente_activo, dosis_sugerida, metodo, registro_sanitario, activo", { count: "exact" })
+    .select("id, nombre, ingrediente_activo, dosis_sugerida, antidoto, metodo, registro_sanitario, activo", { count: "exact" })
     .order("activo", { ascending: false })
     .order("nombre")
     .range(filas.desde, filas.hasta);
@@ -76,6 +76,13 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       desde: "lg",
       celda: (p) => (
         <input form={idForm(p.id)} name="dosis_sugerida" maxLength={60} defaultValue={p.dosis_sugerida ?? ""} className={entrada} aria-label="Dosis sugerida" />
+      ),
+    },
+    {
+      titulo: "Antídoto",
+      desde: "lg",
+      celda: (p) => (
+        <input form={idForm(p.id)} name="antidoto" maxLength={120} defaultValue={p.antidoto ?? ""} className={entrada} aria-label="Antídoto" />
       ),
     },
     {
@@ -152,6 +159,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
           <input name="nombre" required maxLength={80} placeholder="Producto *" className={campo} aria-label="Producto" />
           <input name="ingrediente_activo" maxLength={120} placeholder="Ingrediente activo" className={campo} aria-label="Ingrediente activo" />
           <input name="dosis_sugerida" maxLength={60} placeholder="Dosis sugerida" className={campo} aria-label="Dosis sugerida" />
+          <input name="antidoto" maxLength={120} placeholder="Antídoto" className={campo} aria-label="Antídoto" />
           <select name="metodo" className={campo} aria-label="Método">
             <option value="">Método</option>
             {METODOS.map((m) => (

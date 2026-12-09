@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/facturas/[id]/pdf": ["./public/logo-cleanerfumi.png"],
     "/reportes/[id]/pdf": ["./public/logo-cleanerfumi.png"],
+    "/operaciones/pdf": ["./public/logo-cleanerfumi.png"],
+    "/servicios/[id]/certificado": [
+      "./public/logo-cleanerfumi.png",
+      "./public/sello-cleanerfumi.png",
+      "./public/firma-prestador.png",
+    ],
   },
 };
 

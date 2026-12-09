@@ -21,6 +21,7 @@ function datos(formData: FormData) {
     nombre,
     ingrediente_activo: texto(formData, "ingrediente_activo", 120),
     dosis_sugerida: texto(formData, "dosis_sugerida", 60),
+    antidoto: texto(formData, "antidoto", 120),
     metodo,
     registro_sanitario: texto(formData, "registro_sanitario", 60),
   };

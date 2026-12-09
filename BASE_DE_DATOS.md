@@ -107,6 +107,7 @@ Departamento o ubicación del cliente (ej.: Campamento Taino, 3000).
 | `sede_id` | bigint | no | | FK → `sedes.id` (on delete cascade) |
 | `tipo_area_id` | bigint | no | | FK → `tipos_area.id`; define qué checklist aplica |
 | `nombre` | text | no | | |
+| `ubicacion` | text | no | `'interior'` | `interior` o `exterior`; agrupa las filas del certificado (`migracion_certificado.sql`) |
 
 ### `perfiles`
 Datos de cada usuario de Supabase Auth. Se crea automáticamente al registrarse (trigger `al_crear_usuario`) con el rol `cliente`.
@@ -173,6 +174,7 @@ Catálogo de productos aplicados (`migracion_productos.sql`). RLS: select para a
 | `nombre` | text | no | | Único |
 | `ingrediente_activo` | text | sí | | |
 | `dosis_sugerida` | text | sí | | |
+| `antidoto` | text | sí | | Se imprime en el certificado (`migracion_certificado.sql`) |
 | `metodo` | text | sí | | Aspersión, Nebulización, Cebo o Gel |
 | `registro_sanitario` | text | sí | | |
 | `activo` | boolean | no | `true` | |

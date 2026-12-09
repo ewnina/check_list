@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Download, Eye } from "lucide-react";
+import { Download, Eye, FileSearch } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { ESTADOS_FACTURA, EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
 import {
@@ -81,6 +81,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (f) => (
         <Acciones>
           <AccionIcono href={`${RUTA}/${f.id}`} titulo={`Ver factura ${f.numero ?? f.id}`} icono={Eye} />
+          <AccionIcono href={`${RUTA}/${f.id}/pdf?ver=1`} titulo={`Vista previa de la factura ${f.numero ?? f.id}`} icono={FileSearch} nuevaPestana />
           <AccionIcono href={`${RUTA}/${f.id}/pdf`} titulo={`Descargar PDF de la factura ${f.numero ?? f.id}`} icono={Download} externa />
         </Acciones>
       ),

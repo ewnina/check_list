@@ -1,15 +1,9 @@
 import { requireSesion } from "@/lib/auth";
+import { respuestaCsv } from "@/lib/csv";
 import { fechaCorta } from "@/lib/fumi";
 import { cargarServicios, leerFiltros } from "@/lib/reportes";
 
 const TURNOS: Record<string, string> = { dia: "Día", noche: "Noche" };
-
-// Evita inyección de fórmulas al abrir el CSV en Excel.
-function celda(valor: unknown) {
-  let t = String(valor ?? "");
-  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
-  return `"${t.replace(/"/g, '""')}"`;
-}
 
 export async function GET(request: Request) {
   const { supabase } = await requireSesion();
@@ -40,12 +34,5 @@ export async function GET(request: Request) {
     }
   }
 
-  const csv = "﻿" + filas.map((f) => f.map(celda).join(",")).join("\r\n");
-  return new Response(csv, {
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="hallazgos-cleanerfumi.csv"',
-      "Cache-Control": "no-store",
-    },
-  });
+  return respuestaCsv(filas, "hallazgos-cleanerfumi.csv");
 }
