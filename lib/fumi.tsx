@@ -3,7 +3,7 @@ export const ESTADOS: Record<string, { texto: string; color: string }> = {
   en_evaluacion: { texto: "En evaluación", color: "bg-info text-info-foreground" },
   evaluada: { texto: "Evaluada", color: "bg-primary text-primary-foreground" },
   facturada: { texto: "Facturada", color: "bg-secondary text-secondary-foreground" },
-  en_servicio: { texto: "En servicio", color: "bg-sidebar-bg text-white" },
+  en_servicio: { texto: "En servicio", color: "bg-warning text-warning-foreground" },
   completada: { texto: "Completada", color: "bg-success text-success-foreground" },
   cancelada: { texto: "Cancelada", color: "bg-danger text-danger-foreground" },
 };
