@@ -33,6 +33,23 @@ export function EstadoFacturaBadge({ estado }: { estado: string }) {
   );
 }
 
+export const ESTADOS_COTIZACION: Record<string, { texto: string; color: string }> = {
+  borrador: { texto: "Borrador", color: "bg-muted text-foreground" },
+  enviada: { texto: "Enviada", color: "bg-info text-info-foreground" },
+  aprobada: { texto: "Aprobada", color: "bg-success text-success-foreground" },
+  rechazada: { texto: "Rechazada", color: "bg-danger text-danger-foreground" },
+  anulada: { texto: "Anulada", color: "bg-secondary text-secondary-foreground" },
+};
+
+export function EstadoCotizacionBadge({ estado }: { estado: string }) {
+  const e = ESTADOS_COTIZACION[estado] ?? { texto: estado, color: "bg-muted text-foreground" };
+  return (
+    <span className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${e.color}`}>
+      {e.texto}
+    </span>
+  );
+}
+
 export const ESTADOS_SERVICIO: Record<string, { texto: string; color: string }> = {
   programado: { texto: "Programado", color: "bg-warning text-warning-foreground" },
   en_curso: { texto: "En curso", color: "bg-info text-info-foreground" },

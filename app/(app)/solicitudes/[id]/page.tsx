@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireSesion } from "@/lib/auth";
-import { EstadoBadge, EstadoFacturaBadge, EstadoServicioBadge, fechaCorta, moneda } from "@/lib/fumi";
+import { EstadoBadge, EstadoCotizacionBadge, EstadoFacturaBadge, EstadoServicioBadge, fechaCorta, moneda } from "@/lib/fumi";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { PanelPaso, Pasos, type DatosPaso, type EstadoPaso } from "@/components/layout/pasos";
 import { ContentHeader } from "@/components/layout/content-header";
 import { iniciarEvaluacion } from "../acciones";
+import { generarCotizacion } from "@/app/(app)/cotizaciones/acciones";
 import { generarFactura } from "@/app/(app)/facturas/acciones";
 import { crearServicio } from "@/app/(app)/servicios/acciones";
 
@@ -56,26 +57,41 @@ async function Detalle({
       !servicios?.some((sv: any) => sv.factura_id === f.id),
   );
 
+  const { data: cotizaciones } = await supabase
+    .from("cotizaciones")
+    .select("id, numero, fecha, total, estado")
+    .eq("solicitud_id", s.id)
+    .order("id");
+  const hayCotizacionVigente = !!cotizaciones?.some((c: any) => ["borrador", "enviada", "aprobada"].includes(c.estado));
+  const cotizacionAprobada = !!cotizaciones?.some((c: any) => c.estado === "aprobada");
+
   const evaluacionCompleta = !!evaluaciones?.some((e: any) => e.completada);
   const facturaEmitida = (facturas ?? []).some((f: any) => f.estado === "emitida" || f.estado === "pagada");
   const servicioTerminado = !!servicios?.some((sv: any) => sv.estado === "terminado");
 
   const pasoEvaluacion: EstadoPaso = evaluacionCompleta ? "completado" : "actual";
-  const pasoFactura: EstadoPaso = !evaluacionCompleta ? "bloqueado" : facturaEmitida ? "completado" : "actual";
+  const pasoCotizacion: EstadoPaso = !evaluacionCompleta ? "bloqueado" : cotizacionAprobada ? "completado" : "actual";
+  const pasoFactura: EstadoPaso =
+    !cotizacionAprobada && !facturas?.length ? "bloqueado" : facturaEmitida ? "completado" : "actual";
   const pasoServicio: EstadoPaso = !facturaEmitida ? "bloqueado" : servicioTerminado ? "completado" : "actual";
 
+  const hayCotizacion = esAdmin || !!cotizaciones?.length;
   const hayFactura = esEmpleado || !!facturas?.length;
   const base = `/solicitudes/${s.id}`;
-  const pasos: DatosPaso[] = [
-    { numero: 1, titulo: "Evaluación", estado: pasoEvaluacion, href: `${base}?paso=1` },
-    ...(hayFactura ? [{ numero: 2, titulo: "Factura", estado: pasoFactura, href: `${base}?paso=2` }] : []),
-    ...(esEmpleado ? [{ numero: 3, titulo: "Servicio", estado: pasoServicio, href: `${base}?paso=3` }] : []),
+  const definidos: { clave: string; titulo: string; estado: EstadoPaso }[] = [
+    { clave: "evaluacion", titulo: "Evaluación", estado: pasoEvaluacion },
+    ...(hayCotizacion ? [{ clave: "cotizacion", titulo: "Cotización", estado: pasoCotizacion }] : []),
+    ...(hayFactura ? [{ clave: "factura", titulo: "Factura", estado: pasoFactura }] : []),
+    ...(esEmpleado ? [{ clave: "servicio", titulo: "Servicio", estado: pasoServicio }] : []),
   ];
-  const pedido = Number(paso);
-  const seleccion =
-    pasos.find((p) => p.numero === pedido)?.numero ??
-    pasos.find((p) => p.estado === "actual")?.numero ??
-    pasos[pasos.length - 1].numero;
+  const pasos: (DatosPaso & { clave: string })[] = definidos.map((p, i) => ({
+    ...p,
+    numero: i + 1,
+    href: `${base}?paso=${p.clave}`,
+  }));
+  const elegido = pasos.find((p) => p.clave === paso) ?? pasos.find((p) => p.estado === "actual") ?? pasos[pasos.length - 1];
+  const seleccion = elegido.clave;
+  const numeroDe = (clave: string) => pasos.find((p) => p.clave === clave)?.numero ?? 0;
 
   return (
     <>
@@ -115,10 +131,10 @@ async function Detalle({
         </dl>
       </Card>
 
-      <Pasos pasos={pasos} seleccionado={seleccion} />
+      <Pasos pasos={pasos} seleccionado={elegido.numero} />
 
-      {seleccion === 1 && (
-        <PanelPaso numero={1} titulo="Evaluación de áreas" estado={pasoEvaluacion}>
+      {seleccion === "evaluacion" && (
+        <PanelPaso numero={numeroDe("evaluacion")} titulo="Evaluación de áreas" estado={pasoEvaluacion}>
           <div className="flex flex-col gap-3">
             {evaluaciones?.map((e: any) => (
               <Link
@@ -149,11 +165,47 @@ async function Detalle({
         </PanelPaso>
       )}
 
-      {seleccion === 2 && (
-        <PanelPaso numero={2} titulo="Factura" estado={pasoFactura}>
+      {seleccion === "cotizacion" && (
+        <PanelPaso numero={numeroDe("cotizacion")} titulo="Cotización" estado={pasoCotizacion}>
+          <div className="flex flex-col gap-3">
+            {pasoCotizacion === "bloqueado" && (
+              <p className="text-sm text-muted-foreground">Disponible cuando la evaluación esté finalizada.</p>
+            )}
+
+            {cotizaciones?.map((c: any) => (
+              <Link
+                key={c.id}
+                href={`/cotizaciones/${c.id}`}
+                className="flex items-center justify-between rounded border p-3 text-sm hover:bg-accent"
+              >
+                <span>
+                  {c.numero ?? `#${c.id}`} · {fechaCorta(c.fecha)} · {moneda(c.total)}
+                </span>
+                <EstadoCotizacionBadge estado={c.estado} />
+              </Link>
+            ))}
+
+            {esAdmin && s.estado === "evaluada" && !hayCotizacionVigente && (
+              <form action={generarCotizacion}>
+                <input type="hidden" name="solicitud_id" value={s.id} />
+                <button className={boton}>Generar cotización</button>
+              </form>
+            )}
+
+            {pasoCotizacion !== "bloqueado" && !cotizaciones?.length && !(esAdmin && s.estado === "evaluada") && (
+              <p className="text-sm text-muted-foreground">Aún no hay cotizaciones para esta solicitud.</p>
+            )}
+          </div>
+        </PanelPaso>
+      )}
+
+      {seleccion === "factura" && (
+        <PanelPaso numero={numeroDe("factura")} titulo="Factura" estado={pasoFactura}>
           <div className="flex flex-col gap-3">
             {pasoFactura === "bloqueado" && (
-              <p className="text-sm text-muted-foreground">Disponible cuando la evaluación esté finalizada.</p>
+              <p className="text-sm text-muted-foreground">
+                Disponible cuando la cotización esté aprobada por el cliente.
+              </p>
             )}
 
             {facturas?.map((f: any) => (
@@ -169,22 +221,22 @@ async function Detalle({
               </Link>
             ))}
 
-            {esAdmin && s.estado === "evaluada" && !hayFacturaActiva && (
+            {esAdmin && s.estado === "evaluada" && cotizacionAprobada && !hayFacturaActiva && (
               <form action={generarFactura}>
                 <input type="hidden" name="solicitud_id" value={s.id} />
                 <button className={boton}>Generar factura</button>
               </form>
             )}
 
-            {pasoFactura !== "bloqueado" && !facturas?.length && !(esAdmin && s.estado === "evaluada") && (
+            {pasoFactura !== "bloqueado" && !facturas?.length && !(esAdmin && s.estado === "evaluada" && cotizacionAprobada) && (
               <p className="text-sm text-muted-foreground">Aún no hay facturas para esta solicitud.</p>
             )}
           </div>
         </PanelPaso>
       )}
 
-      {seleccion === 3 && (
-        <PanelPaso numero={3} titulo="Servicio" estado={pasoServicio}>
+      {seleccion === "servicio" && (
+        <PanelPaso numero={numeroDe("servicio")} titulo="Servicio" estado={pasoServicio}>
           <div className="flex flex-col gap-3">
             {servicios?.map((sv: any) => (
               <Link

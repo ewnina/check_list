@@ -4,6 +4,7 @@ export type IconoMenu =
   | "dashboard"
   | "solicitudes"
   | "evaluaciones"
+  | "cotizaciones"
   | "facturas"
   | "servicios"
   | "reportes"
@@ -51,6 +52,8 @@ export const MENU: ItemMenu[] = [
   { titulo: "Reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: empleados },
   { titulo: "Mis reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: ["cliente"] },
 
+  { titulo: "Cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["admin"] },
+  { titulo: "Mis cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["cliente"] },
   { titulo: "Facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["admin"] },
   { titulo: "Mis facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["cliente"] },
   { titulo: "Control de NCF", href: "/admin/ncf", icono: "ncf", seccion: "facturacion", roles: ["admin"] },

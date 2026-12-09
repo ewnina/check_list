@@ -49,42 +49,49 @@ export async function generarFactura(formData: FormData) {
     .neq("estado", "anulada");
   if (existentes?.length) redirect(`/facturas/${existentes[0].id}`);
 
-  const { data: ev } = await supabase
-    .from("evaluaciones")
-    .select("id")
+  const { data: cotizacion, error: eCot } = await supabase
+    .from("cotizaciones")
+    .select("id, notas")
     .eq("solicitud_id", solicitudId)
-    .eq("completada", true)
+    .eq("estado", "aprobada")
     .order("id", { ascending: false })
     .limit(1)
-    .single();
-  if (!ev) throw new Error("La solicitud no tiene una evaluación completada");
+    .maybeSingle();
+  if (eCot) fallo("generarFactura/cotizacion", eCot);
+  if (!cotizacion) {
+    rechazar(`/solicitudes/${solicitudId}?paso=cotizacion`, "Para facturar primero se necesita una cotización aprobada por el cliente.");
+  }
 
-  const { data: respuestas } = await supabase
-    .from("evaluacion_respuestas")
-    .select("area_id, areas(nombre)")
-    .eq("evaluacion_id", ev.id);
-
-  const areas = new Map<number, string>();
-  for (const r of (respuestas ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
+  const { data: lineasCot, error: eLineas } = await supabase
+    .from("cotizacion_lineas")
+    .select("area_id, descripcion, cantidad, precio_unitario")
+    .eq("cotizacion_id", cotizacion.id)
+    .order("id");
+  if (eLineas) fallo("generarFactura/lineasCotizacion", eLineas);
 
   const { data: factura, error } = await supabase
     .from("facturas")
-    .insert({ solicitud_id: solicitudId, ncf_tipo: cliente?.requiere_ncf ? cliente.tipo_ncf : null })
+    .insert({
+      solicitud_id: solicitudId,
+      cotizacion_id: cotizacion.id,
+      ncf_tipo: cliente?.requiere_ncf ? cliente.tipo_ncf : null,
+    })
     .select("id")
     .single();
   if (error) fallo("generarFactura", error);
 
-  if (areas.size) {
+  if (lineasCot?.length) {
     const { error: e2 } = await supabase.from("factura_lineas").insert(
-      [...areas].map(([area_id, nombre]) => ({
+      lineasCot.map((l) => ({
         factura_id: factura.id,
-        area_id,
-        descripcion: `Servicio de control de plagas – ${nombre}`,
-        cantidad: 1,
-        precio_unitario: 0,
+        area_id: l.area_id,
+        descripcion: l.descripcion,
+        cantidad: l.cantidad,
+        precio_unitario: l.precio_unitario,
       })),
     );
     if (e2) fallo("generarFactura/lineas", e2);
+    await recalcularSubtotal(supabase, factura.id);
   }
 
   revalidatePath(`/solicitudes/${solicitudId}`);

@@ -11,6 +11,7 @@ El script que la crea es `esquema_fumigacion.sql`.
 | Clientes y usuarios | `clientes`, `sedes`, `areas`, `perfiles` |
 | 1. Solicitud | `solicitudes` |
 | 2. Evaluación | `evaluaciones`, `evaluacion_respuestas` |
+| 2b. Cotización | `cotizaciones`, `cotizacion_lineas` (`migracion_cotizaciones.sql`) |
 | 3. Factura | `facturas`, `factura_lineas` |
 | 4. Servicio | `servicios`, `servicio_personal`, `servicio_visitas`, `aplicaciones`, `hallazgos`, `hallazgo_fotos` |
 | 5. Resumen | Se arma con los datos de `servicios` + `hallazgos` (sin tabla propia) |
@@ -266,6 +267,32 @@ Una fila por cada ítem del checklist en cada área.
 
 > Las columnas **generadas** no se insertan ni actualizan: Postgres las calcula.
 > Hay que actualizar `facturas.subtotal` con la suma de `factura_lineas.importe` cada vez que cambien las líneas.
+> `facturas.cotizacion_id` (FK → `cotizaciones.id`, nullable) guarda la cotización aprobada de la que salió la factura; las líneas se copian de ella.
+
+## 2b. Cotización (entre evaluación y factura)
+
+Flujo: `borrador` → `enviada` → `aprobada` / `rechazada` (o `anulada`). Solo una cotización vigente (borrador, enviada o aprobada) por solicitud. La factura solo se genera desde una cotización `aprobada`.
+
+### `cotizaciones`
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `solicitud_id` | bigint | no | | FK → `solicitudes.id` |
+| `numero` | text | sí | `siguiente_numero_cotizacion()` | Único; `CT-0000001` |
+| `fecha` | date | no | `current_date` | |
+| `vigencia_dias` | int | no | `15` | 1 a 365; vence `fecha + vigencia_dias` |
+| `notas` | text | sí | | Notas y condiciones |
+| `subtotal` | numeric(12,2) | no | `0` | Se recalcula desde las líneas |
+| `impuesto_pct` | numeric(5,2) | no | `18` | ITBIS |
+| `impuesto` | numeric(12,2) | | **generada** | `round(subtotal * impuesto_pct / 100, 2)` |
+| `total` | numeric(12,2) | | **generada** | `subtotal + impuesto` |
+| `estado` | text | no | `'borrador'` | check: borrador, enviada, aprobada, rechazada, anulada |
+| `motivo_rechazo` | text | sí | | |
+| `respondida_at` | timestamptz | sí | | Cuando se aprobó o rechazó |
+| `created_at` | timestamptz | sí | `now()` | |
+
+### `cotizacion_lineas`
+Igual que `factura_lineas` (`cotizacion_id`, `area_id`, `descripcion`, `cantidad`, `precio_unitario`, `importe` **generada**).
 
 ---
 
@@ -389,6 +416,8 @@ Filas de la tabla *Informe servicios control de plagas*.
 | `es_empleado()` | `boolean` | `true` si el rol del usuario actual no es `cliente` |
 | `mi_cliente()` | `bigint` | `cliente_id` del usuario actual |
 | `siguiente_numero_factura()` | `text` | Devuelve `FC-0000001`, `FC-0000002`... con la secuencia `factura_numero_seq` (`migracion_ncf.sql`) |
+| `siguiente_numero_cotizacion()` | `text` | Devuelve `CT-0000001`... con la secuencia `cotizacion_numero_seq` |
+| `responder_cotizacion(p_cotizacion, p_aprobar, p_motivo)` | `void` | El cliente aprueba o rechaza una cotización `enviada` de su empresa (`migracion_cotizaciones.sql`) |
 | `asignar_ncf(p_factura)` | `text` | Solo admin. Toma el siguiente número de una secuencia de NCF vigente (bloquea la fila), lo guarda en la factura y lo devuelve; es idempotente |
 | `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
 | `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
@@ -415,6 +444,8 @@ RLS está activo en **todas** las tablas.
 | `solicitudes` | select, **insert** | `cliente_id = mi_cliente()` |
 | `evaluaciones` | select | De sus solicitudes |
 | `facturas` | select | De sus solicitudes y `estado <> 'borrador'` |
+| `cotizaciones` | select | De sus solicitudes y `estado <> 'borrador'`; responde con `responder_cotizacion()` (no tiene update directo) |
+| `cotizacion_lineas` | select | En cadena: solo si puede ver la cotización |
 | `factura_lineas`, `servicios`, `servicio_visitas`, `hallazgos`, `hallazgo_fotos`, `aplicaciones` | select | En cadena: solo si puede ver el registro padre |
 
 `evaluacion_respuestas` y `servicio_personal`: select en cadena, solo si puede ver el registro padre (`migracion_servicio_rls.sql`).

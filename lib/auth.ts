@@ -50,5 +50,5 @@ export function fallo(contexto: string, error: { message: string }): never {
 
 /** Vuelve a la página con un aviso visible (los errores lanzados en server actions se ocultan en producción). */
 export function rechazar(ruta: string, mensaje: string): never {
-  redirect(`${ruta}?error=${encodeURIComponent(mensaje)}`);
+  redirect(`${ruta}${ruta.includes("?") ? "&" : "?"}error=${encodeURIComponent(mensaje)}`);
 }
