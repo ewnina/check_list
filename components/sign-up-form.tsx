@@ -51,7 +51,9 @@ export function SignUpForm({
       router.push("/auth/sign-up-success");
     } catch (error: unknown) {
       console.error("[auth]", error);
-      setError("No se pudo completar la operación. Verifica tus datos e inténtalo de nuevo.");
+      setError(
+        "No se pudo crear la cuenta. Solo pueden registrarse los correos invitados: si aún no te invitaron, pídelo a un superusuario.",
+      );
     } finally {
       setIsLoading(false);
     }

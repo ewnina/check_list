@@ -15,7 +15,10 @@ import { ContentHeader } from "@/components/layout/content-header";
 import { FiltrosLista } from "@/components/layout/filtros-lista";
 import { Paginacion } from "@/components/layout/paginacion";
 import { TablaDatos, type Columna } from "@/components/layout/tabla";
+import { AvisoError } from "@/components/layout/aviso-error";
+import { Card } from "@/components/layout/card";
 import { actualizarUsuario } from "./acciones";
+import { crearInvitacion, eliminarInvitacion } from "./invitaciones";
 
 const RUTA = "/admin/usuarios";
 const entrada = "w-full min-w-32 rounded border bg-card px-2 py-1.5";
@@ -29,6 +32,7 @@ const ROLES: { valor: Rol; texto: string }[] = [
 
 async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
+  const error_ = uno(sp.error);
   const b = leerBase(sp);
   const rol = ROLES.some((r) => r.valor === uno(sp.rol)) ? uno(sp.rol) : "";
   const { supabase, user } = await requireRol("admin");
@@ -42,11 +46,21 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   if (rol) consulta = consulta.eq("rol", rol);
   if (b.q) consulta = consulta.ilike("nombre", `%${b.q}%`);
 
-  const [{ data: usuarios, count, error }, { data: clientes }, { count: sinEmpresa }] = await Promise.all([
+  const [{ data: usuarios, count, error }, { data: clientes }, { count: sinEmpresa }, { data: supers }] = await Promise.all([
     consulta,
     supabase.from("clientes").select("id, nombre").order("nombre"),
     supabase.from("perfiles").select("id", { count: "exact", head: true }).eq("rol", "cliente").is("cliente_id", null),
+    supabase.from("perfiles").select("id").eq("es_superusuario", true),
   ]);
+  const superIds = new Set((supers ?? []).map((p: any) => p.id));
+  const soySuper = superIds.has(user.id);
+  const { data: invitaciones } = soySuper
+    ? await supabase
+        .from("invitaciones")
+        .select("id, email, nombre, rol, clientes(nombre)")
+        .is("usada_at", null)
+        .order("id", { ascending: false })
+    : { data: [] as any[] };
 
   const href = (n: number) => hrefLista(RUTA, b, { rol }, n);
   if (error?.code === "PGRST103") redirect(href(1));
@@ -64,7 +78,11 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       titulo: "Nombre",
       celda: (u) => (
         <label className="flex flex-col gap-0.5">
-          {u.id === user.id && <span className="text-xs text-muted-foreground">(tú)</span>}
+          {(u.id === user.id || superIds.has(u.id)) && (
+            <span className="text-xs text-muted-foreground">
+              {[u.id === user.id && "tú", superIds.has(u.id) && "superusuario"].filter(Boolean).join(" · ")}
+            </span>
+          )}
           <input form={idForm(u.id)} name="nombre" required defaultValue={u.nombre} className={entrada} aria-label="Nombre" />
         </label>
       ),
@@ -129,9 +147,73 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Usuarios y roles"
-        subtitulo="Los usuarios se registran solos en /auth/sign-up y entran como cliente sin empresa. Aquí les asignas su rol."
+        subtitulo="Solo pueden registrarse los correos invitados por un superusuario. Aquí ajustas el rol de quienes ya tienen cuenta."
         migas={[{ texto: "Administración" }, { texto: "Usuarios y roles" }]}
       />
+
+      <AvisoError mensaje={error_} />
+
+      {soySuper ? (
+        <Card titulo="Invitar usuario (solo superusuario)">
+          <form action={crearInvitacion} className="flex flex-wrap items-end gap-3 text-sm">
+            <label className="flex min-w-48 flex-1 flex-col gap-1">
+              Correo
+              <input name="email" type="email" required maxLength={200} className={entrada} />
+            </label>
+            <label className="flex min-w-40 flex-col gap-1">
+              Nombre (opcional)
+              <input name="nombre" maxLength={120} className={entrada} />
+            </label>
+            <label className="flex flex-col gap-1">
+              Rol
+              <select name="rol" defaultValue="cliente" className={entrada}>
+                {ROLES.map((r) => (
+                  <option key={r.valor} value={r.valor}>{r.texto}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-40 flex-col gap-1">
+              Empresa (solo cliente)
+              <select name="cliente_id" defaultValue="" className={entrada}>
+                <option value="">— Sin empresa —</option>
+                {clientes?.map((c: any) => (
+                  <option key={c.id} value={c.id}>{c.nombre}</option>
+                ))}
+              </select>
+            </label>
+            <button className="cursor-pointer rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">
+              Invitar
+            </button>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">
+            La persona debe crear su cuenta en /auth/sign-up con ese mismo correo; al registrarse recibe el rol y la empresa indicados.
+          </p>
+
+          {!!invitaciones?.length && (
+            <ul className="mt-4 divide-y text-sm">
+              {invitaciones.map((i: any) => (
+                <li key={i.id} className="flex items-center justify-between gap-3 py-2">
+                  <span>
+                    <span className="font-medium">{i.email}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {ROLES.find((r) => r.valor === i.rol)?.texto}
+                      {i.clientes?.nombre ? ` · ${i.clientes.nombre}` : ""} · pendiente de registro
+                    </span>
+                  </span>
+                  <form action={eliminarInvitacion}>
+                    <input type="hidden" name="invitacion_id" value={i.id} />
+                    <button className="cursor-pointer text-danger hover:underline">Quitar</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ) : (
+        <p className="rounded border bg-card p-3 text-sm text-muted-foreground">
+          Para dar de alta usuarios nuevos pide a un superusuario que los invite.
+        </p>
+      )}
 
       {!!sinEmpresa && (
         <p className="rounded border border-warning bg-warning/10 p-3 text-sm">

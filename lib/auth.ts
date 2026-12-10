@@ -35,6 +35,18 @@ export async function requireRol(...roles: Rol[]) {
   return sesion;
 }
 
+/** Exige un administrador con la marca de superusuario (única vía para invitar usuarios nuevos). */
+export async function requireSuperusuario() {
+  const sesion = await requireRol("admin");
+  const { data } = await sesion.supabase
+    .from("perfiles")
+    .select("es_superusuario")
+    .eq("id", sesion.user.id)
+    .single();
+  if (!data?.es_superusuario) forbidden();
+  return sesion;
+}
+
 /** Lee un id entero positivo de un FormData; lanza si es inválido. */
 export function idDe(formData: FormData, campo: string) {
   const n = Number(formData.get(campo));

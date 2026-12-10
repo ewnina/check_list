@@ -459,3 +459,10 @@ Cada usuario puede actualizar su propia fila de `perfiles` (`migracion_perfil_pr
 | `evidencias` | No | Empleados pueden subir (insert); usuarios autenticados pueden ver (select) |
 
 Ruta sugerida para las fotos: `servicio_<id>/hallazgo_<id>/<nombre>.jpg`. Para mostrarlas, usa `createSignedUrl()`, porque el bucket es privado.
+## Usuarios en entorno controlado (`migracion_superusuario.sql`)
+
+- `perfiles.es_superusuario` (boolean, default `false`): un superusuario es un `admin` con esta marca. Solo otro superusuario (o el SQL Editor) puede cambiarla.
+- `invitaciones` (`email` único en minúsculas, `nombre`, `rol`, `cliente_id`, `creada_por`, `usada_at`): correos autorizados a registrarse. RLS: solo `es_superusuario()`.
+- `es_superusuario()`: `true` si el usuario actual es admin con la marca.
+- Trigger `antes_de_crear_usuario` (before insert en `auth.users` → `validar_invitacion()`): rechaza el registro de correos sin invitación pendiente. Tampoco se pueden crear usuarios desde el panel de Supabase sin invitación previa.
+- `crear_perfil()` toma rol, empresa y nombre de la invitación y la marca como usada.
