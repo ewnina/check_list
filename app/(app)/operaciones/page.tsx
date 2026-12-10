@@ -13,7 +13,7 @@ import {
   uno,
   type Params,
 } from "@/lib/listas";
-import { SECCIONES_OP, consultaOp, totalFacturado, type SeccionOp } from "@/lib/operaciones";
+import { CONDICIONES, SECCIONES_OP, consultaOp, estadoCobroVisita, filtrosDeParams, totalFacturado, type SeccionOp } from "@/lib/operaciones";
 import { AccionIcono, Acciones } from "@/components/layout/accion-icono";
 import { ContentHeader } from "@/components/layout/content-header";
 import { BotonVistaPrevia } from "@/components/layout/vista-previa";
@@ -97,6 +97,23 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
       },
       { titulo: "Aplicaciones", desde: "md", celda: (v) => (v.aplicaciones ?? []).length },
       { titulo: "Hallazgos", desde: "md", celda: (v) => (v.hallazgos ?? []).length },
+      { titulo: "Condición", desde: "md", celda: (v) => CONDICIONES[v.servicios?.condicion] ?? "—" },
+      {
+        titulo: "Cobro",
+        desde: "md",
+        celda: (v) => {
+          const cobro = estadoCobroVisita(v.servicios?.condicion, v.factura_id, v.servicios?.factura_id);
+          return (
+            <span
+              className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${
+                cobro === "Facturado" ? "bg-success text-success-foreground" : "bg-warning text-warning-foreground"
+              }`}
+            >
+              {cobro}
+            </span>
+          );
+        },
+      },
       { titulo: "Estado", celda: (v) => <EstadoServicioBadge estado={v.servicios?.estado} /> },
       {
         titulo: "Acciones",
@@ -144,8 +161,8 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
 
   const secciones = SECCIONES_OP.filter((s) => s.id !== "facturacion" || esAdmin);
   const seccion: SeccionOp = secciones.find((s) => s.id === uno(sp.seccion))?.id ?? "solicitudes";
-  const cliente = enteroPositivo(uno(sp.cliente));
-  const f = { cliente, desde: b.desde, hasta: b.hasta };
+  const f = await filtrosDeParams(supabase, sp);
+  const { cliente, tipo, contrato } = f;
   const filas = rangoFilas(b);
 
   const [conteos, datos, { data: clientes }, facturado] = await Promise.all([
@@ -154,8 +171,9 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     supabase.from("clientes").select("id, nombre").order("nombre"),
     esAdmin ? totalFacturado(supabase, f) : Promise.resolve(0),
   ]);
+  const { data: contratos } = await supabase.from("contratos").select("id, nombre, clientes(nombre)").order("nombre");
 
-  const href = (n: number, s: SeccionOp = seccion) => hrefLista(RUTA, b, { seccion: s, cliente }, n);
+  const href = (n: number, s: SeccionOp = seccion) => hrefLista(RUTA, b, { seccion: s, cliente, tipo, contrato }, n);
   if (datos.error?.code === "PGRST103") redirect(href(1));
   if (datos.error) {
     console.error("[operaciones]", datos.error.message);
@@ -164,8 +182,8 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
 
   const cuenta = Object.fromEntries(conteos) as Record<string, number>;
   const total = datos.count ?? 0;
-  const conFiltros = hayFiltrosDe(b, [cliente]);
-  const query = hrefLista("", b, { cliente }, 1).replace(/^\??/, "");
+  const conFiltros = hayFiltrosDe(b, [cliente, tipo, contrato]);
+  const query = hrefLista("", b, { cliente, tipo, contrato }, 1).replace(/^\??/, "");
 
   return (
     <>
@@ -199,6 +217,21 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
             etiqueta: "Cliente",
             valor: cliente ?? "",
             opciones: (clientes ?? []).map((c: any) => ({ valor: c.id, texto: c.nombre })),
+          },
+          {
+            nombre: "tipo",
+            etiqueta: "Tipo de cliente",
+            valor: tipo,
+            opciones: [
+              { valor: "contrato", texto: "De contrato" },
+              { valor: "eventual", texto: "Eventual" },
+            ],
+          },
+          {
+            nombre: "contrato",
+            etiqueta: "Contrato",
+            valor: contrato ?? "",
+            opciones: (contratos ?? []).map((c: any) => ({ valor: c.id, texto: `${c.clientes?.nombre} — ${c.nombre}` })),
           },
         ]}
         fechas={{ desde: b.desde, hasta: b.hasta }}

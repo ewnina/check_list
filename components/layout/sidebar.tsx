@@ -18,7 +18,10 @@ type Props = {
 
 export function Sidebar({ grupos, colapsado, movilAbierto, onCerrar }: Props) {
   const pathname = usePathname();
-  const esActivo = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // Solo se resalta la opción más específica (por ejemplo /facturas/mensual y no también /facturas).
+  const coinciden = grupos.flatMap((g) => g.items.map((i) => i.href)).filter((h) => pathname === h || pathname.startsWith(`${h}/`));
+  const masEspecifica = coinciden.sort((a, b) => b.length - a.length)[0];
+  const esActivo = (href: string) => href === masEspecifica;
 
   const seccionActiva = grupos.find((g) => g.titulo && g.items.some((i) => esActivo(i.href)))?.id ?? null;
   const [abierto, setAbierto] = useState<string | null>(seccionActiva);

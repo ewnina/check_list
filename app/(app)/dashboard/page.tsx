@@ -7,10 +7,13 @@ import {
   ClipboardCheck,
   ClipboardList,
   FileCheck,
+  FileWarning,
   Receipt,
   SprayCan,
+  Wallet,
 } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
+import { DIAS_ALERTA_SIN_DOCUMENTO } from "@/lib/documentacion";
 import { EstadoBadge, fechaCorta } from "@/lib/fumi";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
@@ -37,6 +40,15 @@ async function Contenido() {
     .lt("fecha", inicioSiguiente);
   const serviciosDelMes = new Set((visitasMes ?? []).map((v: any) => v.servicio_id)).size;
 
+  const gestor = perfil.rol === "admin" || perfil.rol === "supervisor";
+  const [{ data: sinDocumentar }, { count: porFacturar }] = esEmpleado
+    ? await Promise.all([
+        supabase.from("servicios_por_documentar").select("dias"),
+        supabase.from("visitas_por_facturar").select("*", { count: "exact", head: true }),
+      ])
+    : [{ data: null }, { count: 0 }];
+  const vencidos = (sinDocumentar ?? []).filter((s: any) => Number(s.dias) > DIAS_ALERTA_SIN_DOCUMENTO).length;
+
   const lista = (solicitudes ?? []) as any[];
   const cuenta = (estado: string) => lista.filter((s) => s.estado === estado).length;
 
@@ -55,6 +67,20 @@ async function Contenido() {
           <>
             <SmallBox valor={serviciosDelMes} titulo="Servicios del mes" icono={CalendarDays} color="info" href="/servicios" />
             <SmallBox valor={visitasMes?.length ?? 0} titulo="Visitas del mes" icono={CalendarCheck} color="success" href="/servicios" />
+            <SmallBox
+              valor={sinDocumentar?.length ?? 0}
+              titulo={vencidos ? `Servicios sin documentar · ${vencidos} con alerta` : "Servicios sin documentar"}
+              icono={FileWarning}
+              color={vencidos ? "danger" : "warning"}
+              href={gestor ? "/servicios/pendientes?seccion=servicios" : undefined}
+            />
+            <SmallBox
+              valor={porFacturar ?? 0}
+              titulo="Visitas por facturar"
+              icono={Wallet}
+              color="info"
+              href={gestor ? "/servicios/pendientes?seccion=visitas" : undefined}
+            />
           </>
         )}
       </div>

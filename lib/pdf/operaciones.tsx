@@ -23,8 +23,19 @@ const e = StyleSheet.create({
   pie: { position: "absolute", bottom: 14, left: 28, right: 28, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: GRIS },
 });
 
-function Tabla({ filas, conMonto }: { filas: FilaOp[]; conMonto: boolean }) {
-  const cols = conMonto
+function Tabla({ filas, conMonto, conCobro }: { filas: FilaOp[]; conMonto: boolean; conCobro: boolean }) {
+  const cols = conCobro
+    ? [
+        { t: "Fecha", w: "8%" },
+        { t: "Referencia", w: "10%" },
+        { t: "Cliente", w: "17%" },
+        { t: "Sede", w: "13%" },
+        { t: "Detalle", w: "22%" },
+        { t: "Condición", w: "11%" },
+        { t: "Cobro", w: "10%" },
+        { t: "Estado", w: "9%" },
+      ]
+    : conMonto
     ? [
         { t: "Fecha", w: "9%" },
         { t: "Referencia", w: "11%" },
@@ -51,7 +62,9 @@ function Tabla({ filas, conMonto }: { filas: FilaOp[]; conMonto: boolean }) {
         ))}
       </View>
       {filas.map((x, i) => {
-        const valores = [x.fecha, x.referencia, x.cliente, x.sede, x.detalle, x.estado, ...(conMonto ? [moneda(x.monto)] : [])];
+        const valores = conCobro
+          ? [x.fecha, x.referencia, x.cliente, x.sede, x.detalle, x.condicion, x.cobro, x.estado]
+          : [x.fecha, x.referencia, x.cliente, x.sede, x.detalle, x.estado, ...(conMonto ? [moneda(x.monto)] : [])];
         return (
           <View key={i} style={[e.fila, i % 2 === 1 ? { backgroundColor: "#f4f6f9" } : {}]} wrap={false}>
             {valores.map((v, j) => (
@@ -64,7 +77,7 @@ function Tabla({ filas, conMonto }: { filas: FilaOp[]; conMonto: boolean }) {
   );
 }
 
-export type EncabezadoOp = { desde: string; hasta: string; cliente: string | null; generado: string };
+export type EncabezadoOp = { desde: string; hasta: string; cliente: string | null; tipo: string; contrato: string | null; generado: string };
 
 export function OperacionesPDF({
   datos,
@@ -90,7 +103,8 @@ export function OperacionesPDF({
           <View>
             <Text style={e.titulo}>Reporte de operaciones realizadas</Text>
             <Text style={e.muted}>
-              Período: {periodo} · Cliente: {encabezado.cliente ?? "Todos"} · Generado: {encabezado.generado}
+              Período: {periodo} · Cliente: {encabezado.cliente ?? "Todos"} · Tipo de cliente: {encabezado.tipo}
+              {encabezado.contrato ? ` · Contrato: ${encabezado.contrato}` : ""} · Generado: {encabezado.generado}
             </Text>
           </View>
         </View>
@@ -113,7 +127,7 @@ export function OperacionesPDF({
                 {s.titulo} ({total})
               </Text>
               {filas.length ? (
-                <Tabla filas={filas} conMonto={s.id === "facturacion"} />
+                <Tabla filas={filas} conMonto={s.id === "facturacion"} conCobro={s.id === "servicios"} />
               ) : (
                 <Text style={e.muted}>Sin operaciones en el período.</Text>
               )}

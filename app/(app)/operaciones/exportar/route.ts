@@ -1,19 +1,17 @@
 import { EMPLEADOS, requireRol } from "@/lib/auth";
 import { respuestaCsv } from "@/lib/csv";
-import { enteroPositivo, leerBase, uno } from "@/lib/listas";
-import { cargarOperaciones, type FilaOp } from "@/lib/operaciones";
+import { cargarOperaciones, filtrosDeParams, type FilaOp } from "@/lib/operaciones";
 
 const MAXIMO = 5000;
 
 export async function GET(request: Request) {
   const { supabase, perfil } = await requireRol(...EMPLEADOS);
   const sp = Object.fromEntries(new URL(request.url).searchParams);
-  const b = leerBase(sp, true);
-  const f = { cliente: enteroPositivo(uno(sp.cliente)), desde: b.desde, hasta: b.hasta };
+  const f = await filtrosDeParams(supabase, sp);
 
   const datos = await cargarOperaciones(supabase, f, perfil.rol === "admin", MAXIMO);
 
-  const filas: string[][] = [["Tipo", "Fecha", "Referencia", "Cliente", "Sede", "Detalle", "Estado", "Monto (RD$)"]];
+  const filas: string[][] = [["Tipo", "Fecha", "Referencia", "Cliente", "Sede", "Detalle", "Condición", "Estado de cobro", "Estado", "Monto (RD$)"]];
   const agregar = (tipo: string, lista: FilaOp[]) => {
     for (const x of lista) {
       filas.push([
@@ -23,6 +21,8 @@ export async function GET(request: Request) {
         x.cliente,
         x.sede,
         x.detalle,
+        x.condicion,
+        x.cobro,
         x.estado,
         x.monto === null ? "" : x.monto.toFixed(2),
       ]);
