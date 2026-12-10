@@ -93,7 +93,7 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
       { titulo: "Servicio", clase: "whitespace-nowrap font-medium", celda: (v) => `#${v.servicios?.id}` },
       {
         titulo: "Cliente / Sede",
-        celda: (v) => clienteSede(v.servicios?.facturas?.solicitudes?.clientes?.nombre, v.servicios?.sedes?.nombre),
+        celda: (v) => clienteSede(v.servicios?.clientes?.nombre, v.servicios?.sedes?.nombre),
       },
       { titulo: "Aplicaciones", desde: "md", celda: (v) => (v.aplicaciones ?? []).length },
       { titulo: "Hallazgos", desde: "md", celda: (v) => (v.hallazgos ?? []).length },
@@ -115,7 +115,7 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
     { titulo: "Fecha", clase: "whitespace-nowrap", celda: (f) => fechaCorta(f.fecha) },
     { titulo: "Factura", clase: "whitespace-nowrap font-medium", celda: (f) => f.numero ?? `#${f.id}` },
     { titulo: "NCF", desde: "lg", clase: "whitespace-nowrap font-mono text-xs", celda: (f) => f.ncf ?? "—" },
-    { titulo: "Cliente / Sede", celda: (f) => clienteSede(f.solicitudes?.clientes?.nombre, f.solicitudes?.sedes?.nombre) },
+    { titulo: "Cliente / Sede", celda: (f) => clienteSede(f.clientes?.nombre, f.solicitudes?.sedes?.nombre) },
     { titulo: "Total", derecha: true, clase: "whitespace-nowrap", celda: (f) => moneda(f.total) },
     { titulo: "Estado", celda: (f) => <EstadoFacturaBadge estado={f.estado} /> },
     {

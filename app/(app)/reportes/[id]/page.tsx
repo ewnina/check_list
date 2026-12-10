@@ -38,7 +38,7 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
       .map((p: any) => nombres.get(p.perfil_id) ?? "—")
       .join(", ") || "—";
 
-  const sol: any = (s.facturas as any)?.solicitudes;
+  const sol: any = { id: (s as any).solicitud_id, clientes: (s as any).clientes };
   const sede: any = s.sedes;
   const filas = visitas.flatMap((v) =>
     (v.hallazgos ?? []).map((h: any) => ({ v, h })),

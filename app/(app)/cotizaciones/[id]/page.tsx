@@ -31,7 +31,7 @@ async function Detalle({
 
   const { data: c } = await supabase
     .from("cotizaciones")
-    .select("*, solicitudes(id, clientes(nombre, rnc), sedes(nombre))")
+    .select("*, solicitudes(id, estado, clientes(nombre, rnc), sedes(nombre))")
     .eq("id", Number(id))
     .single();
   if (!c) notFound();
@@ -75,6 +75,12 @@ async function Detalle({
       />
 
       <AvisoError mensaje={error} />
+
+      {esAdmin && ["en_servicio", "completada"].includes((sol as any).estado) && c.estado !== "anulada" && (
+        <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
+          El servicio ya fue ejecutado: esta cotización es retroactiva.
+        </p>
+      )}
 
       {c.estado === "rechazada" && (
         <p className="rounded border border-danger bg-danger/10 p-3 text-sm">

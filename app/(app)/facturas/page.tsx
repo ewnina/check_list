@@ -32,14 +32,14 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("facturas")
-    .select("id, numero, ncf, fecha, total, estado, solicitudes!inner(id, cliente_id, clientes(nombre), sedes(nombre))", {
+    .select("id, numero, ncf, fecha, total, estado, cliente_id, clientes(nombre), contratos(nombre), solicitudes(id, sedes(nombre))", {
       count: "exact",
     })
     .order("id", { ascending: false })
     .range(filas.desde, filas.hasta);
 
   if (estado) consulta = consulta.eq("estado", estado);
-  if (cliente) consulta = consulta.eq("solicitudes.cliente_id", cliente);
+  if (cliente) consulta = consulta.eq("cliente_id", cliente);
   if (b.desde) consulta = consulta.gte("fecha", b.desde);
   if (b.hasta) consulta = consulta.lte("fecha", b.hasta);
   if (b.q) consulta = consulta.or(`numero.ilike.%${b.q}%,ncf.ilike.%${b.q}%`);
@@ -65,8 +65,8 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       titulo: esAdmin ? "Cliente / Sede" : "Sede",
       celda: (f) => (
         <>
-          {esAdmin && <span className="block font-medium">{f.solicitudes?.clientes?.nombre}</span>}
-          <span className={esAdmin ? "text-xs text-muted-foreground" : "font-medium"}>{f.solicitudes?.sedes?.nombre}</span>
+          {esAdmin && <span className="block font-medium">{f.clientes?.nombre}</span>}
+          <span className={esAdmin ? "text-xs text-muted-foreground" : "font-medium"}>{f.solicitudes?.sedes?.nombre ?? (f.contratos ? `Contrato ${f.contratos.nombre}` : "")}</span>
         </>
       ),
     },

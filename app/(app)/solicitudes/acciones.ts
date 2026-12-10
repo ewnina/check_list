@@ -198,9 +198,10 @@ export async function guardarEvaluacion(formData: FormData) {
   await guardarAvance(supabase, formData, evaluacionId, finalizar);
 
   if (finalizar) {
+    const { data: sol } = await supabase.from("solicitudes").select("contrato_id").eq("id", solicitudId).single();
     const { error: e2 } = await supabase
       .from("solicitudes")
-      .update({ estado: "evaluada" })
+      .update({ estado: sol?.contrato_id ? "completada" : "evaluada" })
       .eq("id", solicitudId);
     if (e2) fallo("guardarEvaluacion/estado", e2);
     revalidatePath(`/solicitudes/${solicitudId}`);

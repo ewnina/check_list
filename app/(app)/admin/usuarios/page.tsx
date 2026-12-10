@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Save } from "lucide-react";
@@ -54,6 +55,13 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   ]);
   const superIds = new Set((supers ?? []).map((p: any) => p.id));
   const soySuper = superIds.has(user.id);
+  const h = await headers();
+  const enlaceRegistro = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}/auth/sign-up`;
+  const correoInvitacion = (email: string) => {
+    const asunto = "Invitación a Cleanerfumi";
+    const cuerpo = `Hola,\n\nTe invitamos a usar la plataforma de Cleanerfumi.\nCrea tu cuenta en: ${enlaceRegistro}\nUsa exactamente este correo: ${email}\n\nSaludos,\nCleanerfumi`;
+    return `mailto:${email}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+  };
   const { data: invitaciones } = soySuper
     ? await supabase
         .from("invitaciones")
@@ -186,7 +194,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
             </button>
           </form>
           <p className="mt-2 text-xs text-muted-foreground">
-            La persona debe crear su cuenta en /auth/sign-up con ese mismo correo; al registrarse recibe el rol y la empresa indicados.
+            Invitar solo autoriza el correo; la app no envía ningún mensaje. Usa «Enviar por correo» para avisar a la persona: debe crear su cuenta en /auth/sign-up con ese mismo correo y recibirá el rol y la empresa indicados.
           </p>
 
           {!!invitaciones?.length && (
@@ -200,10 +208,15 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
                       {i.clientes?.nombre ? ` · ${i.clientes.nombre}` : ""} · pendiente de registro
                     </span>
                   </span>
-                  <form action={eliminarInvitacion}>
-                    <input type="hidden" name="invitacion_id" value={i.id} />
-                    <button className="cursor-pointer text-danger hover:underline">Quitar</button>
-                  </form>
+                  <div className="flex items-center gap-3">
+                    <a href={correoInvitacion(i.email)} className="cursor-pointer text-primary hover:underline">
+                      Enviar por correo
+                    </a>
+                    <form action={eliminarInvitacion}>
+                      <input type="hidden" name="invitacion_id" value={i.id} />
+                      <button className="cursor-pointer text-danger hover:underline">Quitar</button>
+                    </form>
+                  </div>
                 </li>
               ))}
             </ul>

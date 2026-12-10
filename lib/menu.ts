@@ -4,6 +4,10 @@ export type IconoMenu =
   | "dashboard"
   | "solicitudes"
   | "evaluaciones"
+  | "agenda"
+  | "contratos"
+  | "mensual"
+  | "pendientes"
   | "cotizaciones"
   | "facturas"
   | "servicios"
@@ -46,8 +50,11 @@ export const MENU: ItemMenu[] = [
 
   { titulo: "Solicitudes", href: "/solicitudes", icono: "solicitudes", seccion: "operacion", roles: empleados },
   { titulo: "Mis solicitudes", href: "/solicitudes", icono: "solicitudes", seccion: "operacion", roles: ["cliente"] },
+  { titulo: "Agenda", href: "/agenda", icono: "agenda", seccion: "operacion", roles: empleados },
+  { titulo: "Mi calendario", href: "/agenda", icono: "agenda", seccion: "operacion", roles: ["cliente"] },
   { titulo: "Evaluaciones", href: "/evaluaciones", icono: "evaluaciones", seccion: "operacion", roles: empleados },
   { titulo: "Servicios", href: "/servicios", icono: "servicios", seccion: "operacion", roles: empleados },
+  { titulo: "Pendientes", href: "/servicios/pendientes", icono: "pendientes", seccion: "operacion", roles: ["admin", "supervisor"] },
   { titulo: "Operaciones", href: "/operaciones", icono: "operaciones", seccion: "operacion", roles: empleados },
   { titulo: "Reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: empleados },
   { titulo: "Mis reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: ["cliente"] },
@@ -55,9 +62,11 @@ export const MENU: ItemMenu[] = [
   { titulo: "Cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["admin"] },
   { titulo: "Mis cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["cliente"] },
   { titulo: "Facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["admin"] },
+  { titulo: "Facturación mensual", href: "/facturas/mensual", icono: "mensual", seccion: "facturacion", roles: ["admin"] },
   { titulo: "Mis facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["cliente"] },
   { titulo: "Control de NCF", href: "/admin/ncf", icono: "ncf", seccion: "facturacion", roles: ["admin"] },
 
+  { titulo: "Contratos", href: "/admin/contratos", icono: "contratos", seccion: "administracion", roles: ["admin", "supervisor"] },
   { titulo: "Clientes y sedes", href: "/admin/clientes", icono: "clientes", seccion: "administracion", roles: ["admin"] },
   { titulo: "Usuarios y roles", href: "/admin/usuarios", icono: "usuarios", seccion: "administracion", roles: ["admin"] },
 

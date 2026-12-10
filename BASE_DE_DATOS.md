@@ -12,8 +12,10 @@ El script que la crea es `esquema_fumigacion.sql`.
 | 1. Solicitud | `solicitudes` |
 | 2. Evaluación | `evaluaciones`, `evaluacion_respuestas` |
 | 2b. Cotización | `cotizaciones`, `cotizacion_lineas` (`migracion_cotizaciones.sql`) |
+| Contratos | `contratos`, `servicio_autorizaciones`, `factura_excepciones` (`migracion_contratos.sql`) |
 | 3. Factura | `facturas`, `factura_lineas` |
 | 4. Servicio | `servicios`, `servicio_personal`, `servicio_visitas`, `aplicaciones`, `hallazgos`, `hallazgo_fotos` |
+| Agenda | `programaciones`, `actividades`, `actividad_personal` y columnas nuevas de `servicio_visitas` y `perfiles` (`migracion_agenda.sql`) |
 | 5. Resumen | Se arma con los datos de `servicios` + `hallazgos` (sin tabla propia) |
 
 ## Diagrama entidad–relación
@@ -52,6 +54,21 @@ erDiagram
     areas ||--o{ aplicaciones : "en area"
     perfiles ||--o{ hallazgos : supervisor
     hallazgos ||--o{ hallazgo_fotos : evidencia
+
+    clientes ||--o{ contratos : "tiene"
+    contratos ||--o{ solicitudes : "origina"
+    contratos ||--o{ servicios : "servicio del mes"
+    contratos ||--o{ facturas : "facturación mensual"
+    clientes ||--o{ servicios : "cliente_id"
+    clientes ||--o{ facturas : "cliente_id"
+    facturas ||--o{ servicio_visitas : "cobra"
+    servicios ||--o| servicio_autorizaciones : "sin documento"
+    facturas ||--o| factura_excepciones : "sin cotización"
+    servicios ||--o{ programaciones : "se repite en"
+    programaciones ||--o{ servicio_visitas : "genera"
+    actividades ||--o{ actividad_personal : asigna
+    perfiles ||--o{ actividad_personal : participa
+    perfiles ||--o{ actividades : "creada_por"
 ```
 
 ## Tipos (enums)
@@ -120,6 +137,8 @@ Datos de cada usuario de Supabase Auth. Se crea automáticamente al registrarse 
 | `rol` | rol_usuario | no | `'cliente'` | |
 | `cliente_id` | bigint | sí | | FK → `clientes.id`; solo para rol `cliente` |
 | `telefono` | text | sí | | |
+| `equipo_habitual` | text | sí | | `completo`, `a` o `b`; solo informativo (`migracion_agenda.sql`) |
+| `es_superusuario` | boolean | no | `false` | Ver «Usuarios en entorno controlado» |
 
 ---
 
@@ -241,7 +260,10 @@ Una fila por cada ítem del checklist en cada área.
 | Columna | Tipo | Nulo | Default | Notas |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
-| `solicitud_id` | bigint | no | | FK → `solicitudes.id` |
+| `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; null en facturas de contrato (debe haber solicitud o contrato) |
+| `cliente_id` | bigint | no | | FK → `clientes.id`; completado y validado por trigger |
+| `contrato_id` | bigint | sí | | FK → `contratos.id` |
+| `periodo_desde` / `periodo_hasta` | date | sí | | Período facturado de un contrato; único por contrato mientras la factura no esté anulada |
 | `numero` | text | sí | `siguiente_numero_factura()` | Único; número interno correlativo `FC-0000001` (`migracion_ncf.sql`; las anteriores quedaron como `FAC-000X`) |
 | `ncf_tipo` | text | sí | | Tipo de comprobante elegido (B01, B02, B14, B15, B16); se hereda de `clientes.tipo_ncf` si el cliente exige NCF |
 | `ncf` | text | sí | | Único. NCF asignado al emitir (ej. `B0100000001`); se conserva aunque la factura se anule |
@@ -319,12 +341,17 @@ Encabezado del *Reporte de visita control de plagas*.
 | Columna | Tipo | Nulo | Default | Notas |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
-| `factura_id` | bigint | no | | FK → `facturas.id` |
+| `factura_id` | bigint | sí | | FK → `facturas.id`; null en servicios de contrato y sin documento |
 | `sede_id` | bigint | sí | | FK → `sedes.id` (Ubicación / Departamento) |
 | `frecuencia` | text | sí | | |
 | `receptor_nombre` | text | sí | | Personal receptor del servicio |
 | `receptor_firma_url` | text | sí | | Ruta de la firma en el bucket `evidencias` (`servicio_<id>/firma_<ts>.png`), no una URL |
 | `estado` | text | no | `'programado'` | programado · en_curso · terminado |
+| `cliente_id` | bigint | no | | FK → `clientes.id`. Completado por trigger si el insert no lo trae (`migracion_contratos.sql`) |
+| `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; null en servicios de contrato |
+| `contrato_id` | bigint | sí | | FK → `contratos.id` |
+| `periodo` | date | sí | | Primer día del mes del servicio de contrato |
+| `condicion` | text | no | `'factura'` | `factura`, `contrato` o `sin_documento`. `factura` exige `factura_id`; `contrato` exige contrato y período. Un `sin_documento` conserva su condición aunque luego se documente; «por documentar» = `sin_documento` con `factura_id` nulo |
 | `resumen_enviado_at` | timestamptz | sí | | Cuándo se envió el resumen al cliente |
 | `created_at` | timestamptz | sí | `now()` | |
 
@@ -348,6 +375,15 @@ Cada fecha del servicio (ej.: 30-4-2026, 2-5-2026, 4-5-2026 noche).
 | `servicio_id` | bigint | no | | FK → `servicios.id` (on delete cascade) |
 | `fecha` | date | no | | |
 | `turno` | turno | no | `'dia'` | |
+| `hora_inicio` | time | sí | | Agenda (`migracion_agenda.sql`) |
+| `hora_fin` | time | sí | | Mayor que `hora_inicio`; sin fin se asume 1 hora para los conflictos |
+| `equipo` | text | no | `'completo'` | `completo`, `a` o `b` |
+| `estado` | text | no | `'programada'` | `programada`, `realizada`, `reprogramada`, `cancelada`. Las visitas anteriores a la migración quedaron `realizada` |
+| `programacion_id` | bigint | sí | | FK → `programaciones.id` (on delete set null); null si se registró a mano |
+
+| `factura_id` | bigint | sí | | FK → `facturas.id` (on delete set null): factura en la que se cobró la visita. Se libera al anular la factura |
+
+> Las visitas generadas por una programación nacen `programada`. Los reportes, el certificado y los conteos deben considerar solo `realizada`.
 
 ### `aplicaciones`
 Productos aplicados en cada visita. No están en el reporte original; se agregan por normativa.
@@ -383,6 +419,85 @@ Filas de la tabla *Informe servicios control de plagas*.
 | `id` | bigint | no | PK identity |
 | `hallazgo_id` | bigint | no | FK → `hallazgos.id` (on delete cascade) |
 | `storage_path` | text | no | Ruta en el bucket `evidencias` |
+
+## Contratos y servicios sin documento (`migracion_contratos.sql` y `migracion_contratos_rls.sql`)
+
+Cada servicio tiene una **condición comercial**: `factura` (flujo habitual), `contrato` (cliente con contrato vigente, sin cotización; se cobra por factura mensual o bajo demanda) o `sin_documento` (ejecutado antes de tener cotización o factura, autorizado por admin o supervisor con motivo). El estado de la solicitud refleja el avance operativo; el estado de cobro se deriva de las facturas y nunca debe retroceder una solicitud.
+
+### `contratos`
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `cliente_id` | bigint | no | | FK → `clientes.id` |
+| `sede_id` | bigint | sí | | FK → `sedes.id`; null = todas las sedes |
+| `nombre` | text | no | | |
+| `vigente_desde` / `vigente_hasta` | date | no / sí | | null = sin fin |
+| `modalidad_cobro` | text | no | `'cuota_fija'` | `cuota_fija`, `por_visita`, `manual` |
+| `tarifa` | numeric(12,2) | no | `0` | Monto mensual o por visita según la modalidad |
+| `impuesto_pct` | numeric(5,2) | no | `18` | ITBIS |
+| `ciclo_facturacion` | text | no | `'mensual'` | `mensual` o `bajo_demanda` |
+| `dia_corte` | int | sí | | 1 a 31; null = fin de mes |
+| `activo` | boolean | no | `true` | |
+| `notas` | text | sí | | |
+| `created_at` | timestamptz | sí | `now()` | |
+
+`solicitudes` agrega `contrato_id` (FK → `contratos.id`) y `origen` (`cliente`, `contrato`, `interno`). Un trigger valida que el contrato sea del mismo cliente de la solicitud.
+
+### `servicio_autorizaciones`
+Una fila por servicio `sin_documento`: `servicio_id` (PK), `motivo` (mínimo 5 caracteres), `autorizado_por` (FK → `perfiles.id`), `autorizado_at`. Solo empleados: el cliente no ve el motivo. Un trigger diferido exige que todo servicio `sin_documento` tenga su autorización al cerrar la transacción; por eso se crea con la función `iniciar_servicio_autorizado()`.
+
+### `factura_excepciones`
+Una fila por factura emitida sin cotización: `factura_id` (PK), `sin_cotizacion_motivo`, `registrado_por`, `registrado_at`. Solo empleados (escribe solo admin).
+
+### Vistas (`security_invoker`, solo empleados)
+- `servicios_por_documentar`: servicios `sin_documento` sin factura, con cliente, sede, motivo y `dias` desde la autorización.
+- `visitas_por_facturar`: visitas `realizada` sin `factura_id` de servicios de contrato, o sin documento aún sin factura.
+
+---
+
+## Agenda (`migracion_agenda.sql`)
+
+La agenda une dos fuentes: `servicio_visitas` (visitas de servicio, con su cliente vía servicio → factura → solicitud) y `actividades` (reuniones, capacitaciones, mantenimiento). No guarda montos.
+
+### `programaciones`
+Patrón de repetición de un servicio. Cada ocurrencia se materializa como una fila de `servicio_visitas`.
+
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `servicio_id` | bigint | sí | | FK → `servicios.id` (on delete cascade); null en programaciones de contrato (`migracion_contratos_rls.sql`) |
+| `contrato_id` | bigint | sí | | FK → `contratos.id`; las visitas se generan dentro del servicio mensual del contrato (`migracion_contratos_rls.sql`) |
+| `sede_id` | bigint | sí | | FK → `sedes.id`; sede de las visitas cuando el contrato cubre todas las sedes (`migracion_contratos_fase2.sql`) |
+| `regla` | jsonb | no | | `semanal`, `mensual_posicion`, `mensual_dia` o `ultimo_dia_mes` |
+| `hora_inicio` / `hora_fin` | time | sí | | |
+| `turno` | turno | no | `'dia'` | |
+| `equipo` | text | no | `'completo'` | `completo`, `a`, `b` |
+| `vigente_desde` | date | no | | |
+| `vigente_hasta` | date | sí | | null = sin fin |
+| `activa` | boolean | no | `true` | |
+| `generada_hasta` | date | sí | | Hasta dónde se generaron visitas |
+| `created_at` | timestamptz | sí | `now()` | |
+
+### `actividades`
+| Columna | Tipo | Nulo | Default | Notas |
+|---|---|---|---|---|
+| `id` | bigint | no | identity | PK |
+| `titulo` | text | no | | |
+| `tipo` | text | no | | `reunion`, `capacitacion`, `mantenimiento`, `otro` |
+| `fecha` | date | no | | |
+| `hora_inicio` / `hora_fin` | time | sí | | |
+| `equipo` | text | no | `'completo'` | |
+| `estado` | text | no | `'programada'` | `programada`, `realizada`, `reprogramada`, `cancelada` |
+| `notas` | text | sí | | |
+| `serie_id` | uuid | sí | | Agrupa las ocurrencias de una serie |
+| `regla_recurrencia` | jsonb | sí | | Misma estructura que `programaciones.regla` |
+| `creada_por` | uuid | sí | `auth.uid()` | FK → `perfiles.id` |
+| `created_at` | timestamptz | sí | `now()` | |
+
+### `actividad_personal`
+PK (`actividad_id`, `perfil_id`); FK → `actividades.id` (on delete cascade) y `perfiles.id`.
+
+**Reglas de conflicto** (también aplicadas por triggers): se ignoran las canceladas y los eventos sin hora de inicio. El equipo `completo` bloquea cualquier evento que no sea reunión; los equipos A y B pueden coincidir; un mismo equipo no se solapa; las reuniones no se solapan entre sí pero sí con eventos operativos. Un conflicto lanza una excepción con `errcode = 'AG001'` y un mensaje en español.
 
 ---
 
@@ -421,6 +536,16 @@ Filas de la tabla *Informe servicios control de plagas*.
 | `asignar_ncf(p_factura)` | `text` | Solo admin. Toma el siguiente número de una secuencia de NCF vigente (bloquea la fila), lo guarda en la factura y lo devuelve; es idempotente |
 | `es_admin()` | `boolean` | `true` si el usuario actual tiene rol `admin` |
 | `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
+| `servicio_de_contrato(p_contrato, p_sede, p_periodo)` | `bigint` | Solo admin y supervisor. Devuelve o crea el servicio `contrato` de un mes y sede; valida contrato activo, vigencia y sede del cliente; falla si el servicio del mes ya está terminado (`migracion_contratos_fase2.sql`) |
+| `iniciar_servicio_autorizado(p_solicitud, p_motivo)` | `bigint` | Solo admin y supervisor. En una transacción crea el servicio `sin_documento` de una solicitud evaluada, registra la autorización y pasa la solicitud a `en_servicio` (`migracion_contratos_rls.sql`) |
+| `completar_cliente_factura()` / `completar_cliente_servicio()` | trigger function | Completan `cliente_id` si falta y rechazan que no coincida con la solicitud, el contrato o la factura |
+| `validar_solicitud_contrato()` | trigger function | El contrato de una solicitud debe ser del mismo cliente |
+| `liberar_visitas_factura()` | trigger function | Al anular una factura, pone `factura_id = null` en sus visitas |
+| `es_gestor()` | `boolean` | `true` si el usuario actual es admin o supervisor (escribe en la agenda) |
+| `fin_efectivo(inicio, fin)` | `time` | Hora de fin para conflictos: sin fin válido, inicio + 1 hora |
+| `hay_conflicto_agenda(fecha, inicio, fin, equipo, es_reunion, ignorar_visita, ignorar_actividad)` | `text` | Mensaje del primer conflicto o `null`. Solo empleados |
+| `validar_conflicto_visita()` / `validar_conflicto_actividad()` | trigger function | Rechazan solapamientos (con bloqueo por fecha contra condiciones de carrera); triggers `trg_conflicto_visita` y `trg_conflicto_actividad` |
+| `turnos_noche_periodo(desde, hasta)` | `table(perfil_id, nombre, turnos, fechas)` | Turnos de noche realizados por persona, según `servicio_personal`. Admin y supervisor ven a todos; el técnico solo a sí mismo |
 | `proteger_cambio_rol()` | trigger function | Impide que un no-admin cambie `rol` o `cliente_id` en `perfiles` (`migracion_perfiles_rol.sql`) |
 | `trg_proteger_cambio_rol` | trigger | `before update on perfiles` → `proteger_cambio_rol()` |
 
@@ -447,6 +572,10 @@ RLS está activo en **todas** las tablas.
 | `cotizaciones` | select | De sus solicitudes y `estado <> 'borrador'`; responde con `responder_cotizacion()` (no tiene update directo) |
 | `cotizacion_lineas` | select | En cadena: solo si puede ver la cotización |
 | `factura_lineas`, `servicios`, `servicio_visitas`, `hallazgos`, `hallazgo_fotos`, `aplicaciones` | select | En cadena: solo si puede ver el registro padre |
+
+**Servicios y facturas por `cliente_id`** (`migracion_contratos_rls.sql`): el cliente ve sus facturas no borrador (`cliente_id = mi_cliente()`) y sus servicios terminados, o cuya factura ya puede ver. Las tablas hijas (`servicio_visitas`, `aplicaciones`, `hallazgos`, `hallazgo_fotos`, `factura_lineas`) siguen en cadena. `contratos`: empleados leen, solo admin escribe, el cliente ve los suyos. `servicio_autorizaciones` y `factura_excepciones`: solo empleados. Las vistas devuelven filas solo a empleados.
+
+`programaciones`, `actividades` y `actividad_personal`: los empleados leen; solo `es_gestor()` (admin y supervisor) escribe; los clientes no tienen acceso. `servicio_visitas` conserva sus políticas: las columnas nuevas (`equipo`, `programacion_id`, horas) son legibles por un cliente solo para visitas de su empresa; la pantalla del cliente no las muestra.
 
 `evaluacion_respuestas` y `servicio_personal`: select en cadena, solo si puede ver el registro padre (`migracion_servicio_rls.sql`).
 

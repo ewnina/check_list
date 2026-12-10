@@ -3,6 +3,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FileText, Trash2 } from "lucide-react";
 import { EMPLEADOS, requireRol } from "@/lib/auth";
+import Link from "next/link";
+import { mesAnio } from "@/lib/contratos";
+import { estadoDocumentacion } from "@/lib/documentacion";
+import { hoyISO } from "@/lib/agenda/servidor";
+import { BadgeDocumentacion } from "@/components/layout/badge-documentacion";
+import { ESTADOS_AGENDA } from "@/lib/agenda/constantes";
+import type { EstadoAgenda } from "@/lib/agenda/tipos";
 import { EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
@@ -16,6 +23,7 @@ import {
   eliminarHallazgo,
   eliminarVisita,
   guardarReceptor,
+  marcarVisitaRealizada,
   quitarPersonal,
   registrarAplicacion,
   registrarHallazgo,
@@ -53,7 +61,7 @@ async function Detalle({
 
   const { data: s } = await supabase
     .from("servicios")
-    .select("*, sedes(nombre), facturas(id, numero, solicitudes(id, clientes(nombre)))")
+    .select("*, sedes(nombre), clientes(nombre), contratos(nombre), facturas(id, numero)")
     .eq("id", servicioId)
     .single();
   if (!s) notFound();
@@ -87,13 +95,26 @@ async function Detalle({
     for (const f of firmadas ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl);
   }
 
-  const sol = (s.facturas as any)?.solicitudes;
+  const sol = { id: (s as any).solicitud_id, clientes: (s as any).clientes };
+
+  const { data: autorizacion } =
+    s.condicion === "sin_documento"
+      ? await supabase
+          .from("servicio_autorizaciones")
+          .select("motivo, autorizado_at, perfiles(nombre)")
+          .eq("servicio_id", s.id)
+          .maybeSingle()
+      : { data: null };
+  const documentacion = estadoDocumentacion(
+    { condicion: s.condicion, factura_id: s.factura_id, autorizado_at: autorizacion?.autorizado_at },
+    hoyISO(),
+  );
 
   return (
     <>
       <ContentHeader
         titulo={`Servicio #${s.id}`}
-        subtitulo={`${sol?.clientes?.nombre} — ${s.sedes?.nombre} · Factura ${(s.facturas as any)?.numero ?? "—"}`}
+        subtitulo={`${sol?.clientes?.nombre} — ${s.sedes?.nombre} · ${s.condicion === "contrato" ? `Contrato ${(s as any).contratos?.nombre ?? ""} (${mesAnio(s.periodo)})` : `Factura ${(s.facturas as any)?.numero ?? "—"}`}`}
         migas={[{ texto: "Servicios", href: "/servicios" }, { texto: `#${s.id}` }]}
         acciones={
           <div className="flex items-center gap-2">
@@ -110,6 +131,45 @@ async function Detalle({
       />
 
       <AvisoError mensaje={error} />
+
+      {s.condicion === "sin_documento" && (
+        <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">Servicio ejecutado sin cotización ni factura</span>
+            {documentacion ? (
+              <BadgeDocumentacion estado={documentacion} />
+            ) : (
+              <span className="rounded bg-success px-2 py-1 text-xs font-medium text-success-foreground">Documentado</span>
+            )}
+          </div>
+          {autorizacion && (
+            <p>
+              Autorizado por {(autorizacion.perfiles as any)?.nombre ?? "—"} el {fechaCorta(autorizacion.autorizado_at)}. Motivo: {autorizacion.motivo}
+            </p>
+          )}
+          {documentacion && sol.id && (
+            <p>
+              Para documentarlo,{" "}
+              <Link href={`/solicitudes/${sol.id}?paso=cotizacion`} className="text-primary hover:underline">
+                crea la cotización
+              </Link>{" "}
+              o{" "}
+              <Link href={`/solicitudes/${sol.id}?paso=factura`} className="text-primary hover:underline">
+                la factura
+              </Link>
+              . Al emitir la factura queda enlazada a este servicio.
+            </p>
+          )}
+          {!documentacion && s.factura_id && (
+            <p>
+              Factura:{" "}
+              <Link href={`/facturas/${s.factura_id}`} className="text-primary hover:underline">
+                {(s.facturas as any)?.numero ?? `#${s.factura_id}`}
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
 
       {gestor && s.estado !== "terminado" && (
         <form action={cambiarEstadoServicio} className="flex flex-wrap items-center gap-3">
@@ -194,12 +254,25 @@ async function Detalle({
           key={v.id}
           titulo={`Visita del ${fechaCorta(v.fecha)} · ${TURNOS[v.turno]}`}
           acciones={
-            editable && (
-              <form action={eliminarVisita}>
-                <input type="hidden" name="visita_id" value={v.id} />
-                <Borrar etiqueta="Eliminar visita" />
-              </form>
-            )
+            <div className="flex items-center gap-2">
+              <span className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${ESTADOS_AGENDA[v.estado as EstadoAgenda]?.color ?? ""}`}>
+                {ESTADOS_AGENDA[v.estado as EstadoAgenda]?.texto ?? v.estado}
+              </span>
+              {editable && (v.estado === "programada" || v.estado === "reprogramada") && (
+                <form action={marcarVisitaRealizada}>
+                  <input type="hidden" name="visita_id" value={v.id} />
+                  <button className="cursor-pointer rounded border bg-card px-2 py-1 text-xs hover:bg-accent">
+                    Marcar realizada
+                  </button>
+                </form>
+              )}
+              {editable && (
+                <form action={eliminarVisita}>
+                  <input type="hidden" name="visita_id" value={v.id} />
+                  <Borrar etiqueta="Eliminar visita" />
+                </form>
+              )}
+            </div>
           }
         >
           <div className="flex flex-col gap-5 text-sm">

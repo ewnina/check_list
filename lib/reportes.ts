@@ -38,9 +38,10 @@ export async function cargarServicios(supabase: Supabase, filtros: Filtros) {
   const { data, error } = await supabase
     .from("servicios")
     .select(
-      "id, frecuencia, resumen_enviado_at, sedes(nombre), facturas(numero, estado, total, solicitudes(id, cliente_id, clientes(nombre))), servicio_visitas(id, fecha, turno, aplicaciones(id, producto, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, areas(nombre)))",
+      "id, frecuencia, resumen_enviado_at, sedes(nombre), cliente_id, solicitud_id, clientes(nombre), facturas(numero, estado, total), servicio_visitas(id, fecha, turno, aplicaciones(id, producto, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, areas(nombre)))",
     )
     .eq("estado", "terminado")
+    .eq("servicio_visitas.estado", "realizada")
     .order("id", { ascending: false });
   if (error) {
     console.error("[cargarServicios]", error.message);
@@ -48,7 +49,7 @@ export async function cargarServicios(supabase: Supabase, filtros: Filtros) {
   }
 
   return ((data ?? []) as any[]).filter((s) => {
-    if (filtros.cliente && s.facturas?.solicitudes?.cliente_id !== filtros.cliente) return false;
+    if (filtros.cliente && s.cliente_id !== filtros.cliente) return false;
     if (!filtros.desde && !filtros.hasta) return true;
     return (s.servicio_visitas ?? []).some(
       (v: any) => (!filtros.desde || v.fecha >= filtros.desde) && (!filtros.hasta || v.fecha <= filtros.hasta),
@@ -61,7 +62,7 @@ export async function cargarReporte(supabase: Supabase, servicioId: number) {
   const { data: s } = await supabase
     .from("servicios")
     .select(
-      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, resumen_enviado_at, sedes(nombre, direccion), facturas(solicitudes(id, clientes(nombre, email)))",
+      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, resumen_enviado_at, sedes(nombre, direccion), solicitud_id, clientes(nombre, email)",
     )
     .eq("id", servicioId)
     .single();
@@ -75,6 +76,7 @@ export async function cargarReporte(supabase: Supabase, servicioId: number) {
         "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, supervisor_id, areas(nombre), hallazgo_fotos(id, storage_path))",
       )
       .eq("servicio_id", s.id)
+      .eq("estado", "realizada")
       .order("fecha")
       .order("id"),
     supabase.rpc("nombres_servicio", { p_servicio: s.id }),

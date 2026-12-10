@@ -55,7 +55,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 
 export function ReportePDF({ datos, logo }: { datos: DatosReporte; logo: Buffer | null }) {
   const { s, personal, visitas, nombres, imagenes } = datos;
-  const sol = s.facturas?.solicitudes;
+  const sol = { id: (s as any).solicitud_id, clientes: (s as any).clientes };
   const sede = s.sedes;
 
   const personas = (funcion: string) =>

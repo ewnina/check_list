@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { respuestaPdf } from "@/lib/pdf/respuesta";
 import { notFound } from "next/navigation";
 import { requireSesion } from "@/lib/auth";
+import { fechaCorta } from "@/lib/fumi";
 import { cargarLogo } from "@/lib/pdf/empresa";
 import { FacturaPDF, type DatosFactura } from "@/lib/pdf/factura";
 
@@ -14,7 +15,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("id, numero, fecha, estado, ncf, ncf_tipo, ncf_vence, subtotal, impuesto_pct, impuesto, total, solicitudes(id, clientes(nombre, rnc, direccion), sedes(nombre))")
+    .select("id, numero, fecha, estado, periodo_desde, periodo_hasta, ncf, ncf_tipo, ncf_vence, subtotal, impuesto_pct, impuesto, total, clientes(nombre, rnc, direccion), contratos(nombre), solicitudes(id, sedes(nombre))")
     .eq("id", facturaId)
     .single();
   if (!f) notFound();
@@ -36,12 +37,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     impuesto: Number(f.impuesto),
     total: Number(f.total),
     cliente: {
-      nombre: sol?.clientes?.nombre ?? "—",
-      rnc: sol?.clientes?.rnc ?? null,
-      direccion: sol?.clientes?.direccion ?? null,
+      nombre: (f.clientes as any)?.nombre ?? "—",
+      rnc: (f.clientes as any)?.rnc ?? null,
+      direccion: (f.clientes as any)?.direccion ?? null,
     },
     sede: sol?.sedes?.nombre ?? null,
-    solicitudId: sol?.id,
+    solicitudId: sol?.id ?? null,
+    contrato: (f.contratos as any)?.nombre ?? null,
+    periodo: f.periodo_desde && f.periodo_hasta ? `${fechaCorta(f.periodo_desde)} al ${fechaCorta(f.periodo_hasta)}` : null,
     ncf: f.ncf,
     ncfVence: f.ncf_vence,
     ncfTipo: f.ncf_tipo,

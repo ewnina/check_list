@@ -64,7 +64,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     if (envio === "si" && !s.resumen_enviado_at) return false;
     if (envio === "no" && s.resumen_enviado_at) return false;
     if (!q) return true;
-    const texto = `${s.id} ${s.facturas?.solicitudes?.clientes?.nombre ?? ""} ${s.sedes?.nombre ?? ""}`.toLowerCase();
+    const texto = `${s.id} ${s.clientes?.nombre ?? ""} ${s.sedes?.nombre ?? ""}`.toLowerCase();
     return texto.includes(q);
   });
 
@@ -107,7 +107,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       titulo: esEmpleado ? "Cliente / Sede" : "Sede",
       celda: (s) => (
         <>
-          {esEmpleado && <span className="block font-medium">{s.facturas?.solicitudes?.clientes?.nombre}</span>}
+          {esEmpleado && <span className="block font-medium">{s.clientes?.nombre}</span>}
           <span className={esEmpleado ? "text-xs text-muted-foreground" : "font-medium"}>{s.sedes?.nombre}</span>
         </>
       ),

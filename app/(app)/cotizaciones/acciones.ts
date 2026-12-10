@@ -33,12 +33,14 @@ export async function generarCotizacion(formData: FormData) {
 
   const { data: solicitud, error: eSolicitud } = await supabase
     .from("solicitudes")
-    .select("estado")
+    .select("estado, contrato_id")
     .eq("id", solicitudId)
     .single();
   if (eSolicitud) fallo("generarCotizacion/solicitud", eSolicitud);
-  if (solicitud.estado !== "evaluada") {
-    rechazar(volver, "La solicitud no está lista para cotizar: debe estar en estado Evaluada.");
+  if (solicitud.contrato_id) rechazar(volver, "Las solicitudes de contrato no llevan cotización.");
+  // Se puede cotizar después de ejecutar el servicio (cotización retroactiva).
+  if (!["evaluada", "en_servicio", "completada"].includes(solicitud.estado)) {
+    rechazar(volver, "La solicitud no está lista para cotizar: debe estar evaluada.");
   }
 
   const { data: vigentes, error: eVigentes } = await supabase

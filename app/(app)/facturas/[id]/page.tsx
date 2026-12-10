@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Download } from "lucide-react";
@@ -25,7 +26,7 @@ async function Detalle({
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("*, solicitudes(id, clientes(nombre, rnc, direccion), sedes(nombre))")
+    .select("*, clientes(nombre, rnc, direccion), contratos(nombre), solicitudes(id, sedes(nombre))")
     .eq("id", Number(id))
     .single();
   if (!f) notFound();
@@ -36,17 +37,32 @@ async function Detalle({
     .eq("factura_id", f.id)
     .order("id");
 
-  const sol = f.solicitudes;
+  const { data: excepcion } = esAdmin
+    ? await supabase
+        .from("factura_excepciones")
+        .select("sin_cotizacion_motivo, registrado_at, perfiles(nombre)")
+        .eq("factura_id", f.id)
+        .maybeSingle()
+    : { data: null };
+  const { data: visitasCobradas } = esAdmin
+    ? await supabase
+        .from("servicio_visitas")
+        .select("id, fecha, servicio_id, servicios(sedes(nombre))")
+        .eq("factura_id", f.id)
+        .order("fecha")
+    : { data: null };
+  const sol: any = f.solicitudes;
+  const cli: any = f.clientes;
   const editable = esAdmin && f.estado === "borrador";
 
   return (
     <>
       <ContentHeader
         titulo={`Factura ${f.numero ?? `#${f.id}`}`}
-        subtitulo={`${sol.clientes?.nombre}${sol.clientes?.rnc ? ` · RNC ${sol.clientes.rnc}` : ""} — ${sol.sedes?.nombre}`}
+        subtitulo={`${cli?.nombre}${cli?.rnc ? ` · RNC ${cli.rnc}` : ""}${sol?.sedes?.nombre ? ` — ${sol.sedes.nombre}` : ""}`}
         migas={[
           { texto: "Facturas", href: "/facturas" },
-          { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` },
+          ...(sol ? [{ texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` }] : []),
         ]}
         acciones={
           <div className="flex items-center gap-2">
@@ -63,6 +79,32 @@ async function Detalle({
       />
 
       <AvisoError mensaje={error} />
+
+      {excepcion && (
+        <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
+          <span className="font-medium">Factura sin cotización.</span> Registrada por {(excepcion.perfiles as any)?.nombre ?? "—"} el{" "}
+          {fechaCorta(excepcion.registrado_at)}. Motivo: {excepcion.sin_cotizacion_motivo}
+        </p>
+      )}
+
+      {f.contrato_id && f.periodo_desde && f.periodo_hasta && (
+        <div className="rounded bg-card p-3 text-sm shadow-card">
+          <p>
+            <span className="text-muted-foreground">Contrato: </span>
+            <Link href={`/admin/contratos/${f.contrato_id}`} className="text-primary hover:underline">
+              {(f as any).contratos?.nombre}
+            </Link>
+            <span className="text-muted-foreground"> · Período: </span>
+            {fechaCorta(f.periodo_desde)} al {fechaCorta(f.periodo_hasta)}
+          </p>
+          {!!visitasCobradas?.length && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Visitas cobradas ({visitasCobradas.length}):{" "}
+              {visitasCobradas.map((v: any) => fechaCorta(v.fecha)).join(", ")}
+            </p>
+          )}
+        </div>
+      )}
 
       <form action={guardarFactura} className="flex flex-col gap-4">
         <input type="hidden" name="factura_id" value={f.id} />

@@ -50,7 +50,9 @@ export type DatosFactura = {
   total: number;
   cliente: { nombre: string; rnc: string | null; direccion: string | null };
   sede: string | null;
-  solicitudId: number;
+  solicitudId: number | null;
+  contrato: string | null;
+  periodo: string | null;
   ncf: string | null;
   ncfVence: string | null;
   ncfTipo: string | null;
@@ -105,8 +107,9 @@ export function FacturaPDF({ datos, logo }: { datos: DatosFactura; logo: Buffer 
           </View>
           <View style={e.bloque}>
             <Text style={e.etiqueta}>Servicio</Text>
-            <Text>Ubicación: {datos.sede ?? "—"}</Text>
-            <Text>Solicitud #{datos.solicitudId}</Text>
+            {datos.contrato ? <Text>Contrato: {datos.contrato}</Text> : <Text>Ubicación: {datos.sede ?? "—"}</Text>}
+            {datos.periodo ? <Text>Período: {datos.periodo}</Text> : null}
+            {datos.solicitudId ? <Text>Solicitud #{datos.solicitudId}</Text> : null}
           </View>
         </View>
 

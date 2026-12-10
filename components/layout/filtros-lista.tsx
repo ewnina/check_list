@@ -13,7 +13,7 @@ type Props = {
   q?: { valor: string; placeholder: string };
   selects?: { nombre: string; etiqueta: string; valor: string | number; opciones: Opcion[] }[];
   fechas?: { desde: string; hasta: string };
-  por: number;
+  por?: number;
   hayFiltros: boolean;
   limpiarHref: string;
 };
@@ -61,14 +61,16 @@ export function FiltrosLista({ q, selects = [], fechas, por, hayFiltros, limpiar
           </>
         )}
 
-        <label className="flex w-24 flex-col gap-1">
-          Por página
-          <select name="por" defaultValue={por} className={campo}>
-            {TAMANOS.map((n) => (
-              <option key={n} value={n}>{n}</option>
-            ))}
-          </select>
-        </label>
+        {por !== undefined && (
+          <label className="flex w-24 flex-col gap-1">
+            Por página
+            <select name="por" defaultValue={por} className={campo}>
+              {TAMANOS.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div className="flex gap-2">
           <button className="cursor-pointer rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">

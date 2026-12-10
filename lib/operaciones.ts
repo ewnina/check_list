@@ -48,10 +48,11 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
     let q: any = supabase
       .from("servicio_visitas")
       .select(
-        "id, fecha, turno, aplicaciones(id), hallazgos(id), servicios!inner(id, estado, sedes(nombre), facturas!inner(solicitudes!inner(id, cliente_id, clientes(nombre))))",
+        "id, fecha, turno, aplicaciones(id), hallazgos(id), servicios!inner(id, estado, cliente_id, sedes(nombre), clientes(nombre))",
         opciones,
       );
-    if (f.cliente) q = q.eq("servicios.facturas.solicitudes.cliente_id", f.cliente);
+    q = q.eq("estado", "realizada");
+    if (f.cliente) q = q.eq("servicios.cliente_id", f.cliente);
     if (f.desde) q = q.gte("fecha", f.desde);
     if (f.hasta) q = q.lte("fecha", f.hasta);
     return orden(q, "fecha");
@@ -59,8 +60,8 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
 
   let q: any = supabase
     .from("facturas")
-    .select("id, numero, ncf, fecha, total, estado, solicitudes!inner(id, cliente_id, clientes(nombre), sedes(nombre))", opciones);
-  if (f.cliente) q = q.eq("solicitudes.cliente_id", f.cliente);
+    .select("id, numero, ncf, fecha, total, estado, cliente_id, clientes(nombre), solicitudes(id, sedes(nombre))", opciones);
+  if (f.cliente) q = q.eq("cliente_id", f.cliente);
   if (f.desde) q = q.gte("fecha", f.desde);
   if (f.hasta) q = q.lte("fecha", f.hasta);
   return orden(q, "fecha");
@@ -70,9 +71,9 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
 export async function totalFacturado(supabase: Supabase, f: FiltrosOp) {
   let q: any = supabase
     .from("facturas")
-    .select("total, solicitudes!inner(cliente_id)")
+    .select("total, cliente_id")
     .in("estado", ["emitida", "pagada"]);
-  if (f.cliente) q = q.eq("solicitudes.cliente_id", f.cliente);
+  if (f.cliente) q = q.eq("cliente_id", f.cliente);
   if (f.desde) q = q.gte("fecha", f.desde);
   if (f.hasta) q = q.lte("fecha", f.hasta);
   const { data, error } = await q;
@@ -154,7 +155,7 @@ export async function cargarOperaciones(
       filas: ser.crudas.map((v) => ({
         fecha: fechaCorta(v.fecha),
         referencia: `Servicio #${v.servicios?.id}`,
-        cliente: v.servicios?.facturas?.solicitudes?.clientes?.nombre ?? "",
+        cliente: v.servicios?.clientes?.nombre ?? "",
         sede: v.servicios?.sedes?.nombre ?? "",
         detalle: `${TURNOS[v.turno] ?? v.turno} · ${(v.aplicaciones ?? []).length} aplicaciones · ${(v.hallazgos ?? []).length} hallazgos`,
         estado: ESTADOS_SERVICIO[v.servicios?.estado]?.texto ?? v.servicios?.estado ?? "",
@@ -166,7 +167,7 @@ export async function cargarOperaciones(
       filas: fac.crudas.map((x) => ({
         fecha: fechaCorta(x.fecha),
         referencia: x.numero ?? `#${x.id}`,
-        cliente: x.solicitudes?.clientes?.nombre ?? "",
+        cliente: x.clientes?.nombre ?? "",
         sede: x.solicitudes?.sedes?.nombre ?? "",
         detalle: x.ncf ? `NCF ${x.ncf}` : "",
         estado: ESTADOS_FACTURA[x.estado]?.texto ?? x.estado,

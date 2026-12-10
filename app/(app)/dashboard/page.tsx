@@ -32,6 +32,7 @@ async function Contenido() {
   const { data: visitasMes } = await supabase
     .from("servicio_visitas")
     .select("id, servicio_id")
+    .eq("estado", "realizada")
     .gte("fecha", inicioMes)
     .lt("fecha", inicioSiguiente);
   const serviciosDelMes = new Set((visitasMes ?? []).map((v: any) => v.servicio_id)).size;

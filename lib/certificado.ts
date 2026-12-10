@@ -40,7 +40,7 @@ export async function cargarCertificado(supabase: Supabase, servicioId: number) 
   const { data: s } = await supabase
     .from("servicios")
     .select(
-      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, sedes(nombre, direccion), facturas(solicitudes(clientes(nombre, direccion, telefono)))",
+      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, sedes(nombre, direccion), clientes(nombre, direccion, telefono)",
     )
     .eq("id", servicioId)
     .single();
@@ -51,6 +51,7 @@ export async function cargarCertificado(supabase: Supabase, servicioId: number) 
       .from("servicio_visitas")
       .select("id, fecha, aplicaciones(id, producto, ingrediente_activo, plaga_objetivo, areas(nombre, ubicacion))")
       .eq("servicio_id", s.id)
+      .eq("estado", "realizada")
       .order("fecha"),
     supabase.from("productos").select("nombre, ingrediente_activo, antidoto"),
   ]);
@@ -111,7 +112,7 @@ export async function cargarCertificado(supabase: Supabase, servicioId: number) 
     if (data?.signedUrl) firmaReceptor = await descargarImagen(data.signedUrl);
   }
 
-  const cliente: any = (s.facturas as any)?.solicitudes?.clientes;
+  const cliente: any = (s as any).clientes;
   const sede: any = s.sedes;
   const fechas = (visitas ?? []).map((v: any) => v.fecha as string).sort();
 

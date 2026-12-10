@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       for (const h of v.hallazgos ?? []) {
         filas.push([
           String(s.id),
-          s.facturas?.solicitudes?.clientes?.nombre ?? "",
+          s.clientes?.nombre ?? "",
           s.sedes?.nombre ?? "",
           fechaCorta(v.fecha),
           TURNOS[v.turno] ?? v.turno,

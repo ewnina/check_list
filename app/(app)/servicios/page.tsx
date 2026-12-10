@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Eye } from "lucide-react";
+import { mesAnio } from "@/lib/contratos";
+import { estadoDocumentacion } from "@/lib/documentacion";
+import { hoyISO } from "@/lib/agenda/servidor";
+import { BadgeDocumentacion } from "@/components/layout/badge-documentacion";
 import { EMPLEADOS, requireRol } from "@/lib/auth";
 import { ESTADOS_SERVICIO, EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
 import {
@@ -34,14 +38,15 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   let consulta = supabase
     .from("servicios")
     .select(
-      "id, estado, created_at, sedes(nombre), facturas!inner(numero, solicitudes!inner(id, cliente_id, clientes(nombre))), servicio_visitas(fecha)",
+      "id, estado, created_at, sedes(nombre), cliente_id, solicitud_id, periodo, condicion, factura_id, servicio_autorizaciones(autorizado_at), clientes(nombre), contratos(nombre), facturas(numero), servicio_visitas(fecha)",
       { count: "exact" },
     )
     .order("id", { ascending: false })
     .range(filas.desde, filas.hasta);
 
+  consulta = consulta.neq("servicio_visitas.estado", "cancelada");
   if (estado) consulta = consulta.eq("estado", estado);
-  if (cliente) consulta = consulta.eq("facturas.solicitudes.cliente_id", cliente);
+  if (cliente) consulta = consulta.eq("cliente_id", cliente);
   if (b.desde) consulta = consulta.gte("created_at", inicioDia(b.desde));
   if (b.hasta) consulta = consulta.lte("created_at", finDia(b.hasta));
   if (/^\d+$/.test(b.q)) consulta = consulta.eq("id", Number(b.q));
@@ -58,6 +63,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     throw new Error("No se pudieron cargar los servicios.");
   }
 
+  const hoy = hoyISO();
   const total = count ?? 0;
   const conFiltros = hayFiltrosDe(b, [estado, cliente]);
 
@@ -67,7 +73,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       titulo: "Cliente / Sede",
       celda: (s) => (
         <>
-          <span className="block font-medium">{s.facturas?.solicitudes?.clientes?.nombre}</span>
+          <span className="block font-medium">{s.clientes?.nombre}</span>
           <span className="text-xs text-muted-foreground">{s.sedes?.nombre}</span>
         </>
       ),
@@ -76,7 +82,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       titulo: "Factura",
       desde: "md",
       clase: "whitespace-nowrap",
-      celda: (s) => `${s.facturas?.numero ?? "—"} · Sol. #${s.facturas?.solicitudes?.id}`,
+      celda: (s) => `${s.condicion === "contrato" ? `Contrato ${s.contratos?.nombre ?? ""} · ${mesAnio(s.periodo)}` : `${s.facturas?.numero ?? "—"} · Sol. #${s.solicitud_id ?? "—"}`}`,
     },
     {
       titulo: "Visitas",
@@ -87,7 +93,20 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
         return fechas.length ? `${fechas.length} · última ${fechaCorta(fechas[fechas.length - 1])}` : "Sin visitas";
       },
     },
-    { titulo: "Estado", celda: (s) => <EstadoServicioBadge estado={s.estado} /> },
+    {
+      titulo: "Estado",
+      celda: (s) => (
+        <span className="flex flex-col items-start gap-1">
+          <EstadoServicioBadge estado={s.estado} />
+          <BadgeDocumentacion
+            estado={estadoDocumentacion(
+              { condicion: s.condicion, factura_id: s.factura_id, autorizado_at: (s.servicio_autorizaciones as any)?.autorizado_at },
+              hoy,
+            )}
+          />
+        </span>
+      ),
+    },
     {
       titulo: "Acciones",
       soloLector: true,
@@ -104,7 +123,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Servicios"
-        subtitulo="Para iniciar un servicio, emite la factura de la solicitud y usa el botón «Iniciar servicio»."
+        subtitulo="Se inician desde la solicitud (con factura emitida o con autorización) o desde un contrato."
         migas={[{ texto: "Servicios" }]}
       />
 

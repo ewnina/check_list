@@ -61,7 +61,7 @@ export async function crearServicio(formData: FormData) {
 
   const { data: factura } = await supabase
     .from("facturas")
-    .select("id, estado, solicitud_id, solicitudes(sede_id, frecuencia)")
+    .select("id, estado, solicitud_id, cliente_id, solicitudes(sede_id, frecuencia)")
     .eq("id", facturaId)
     .single();
   if (!factura) throw new Error("Factura no encontrada");
@@ -72,7 +72,7 @@ export async function crearServicio(formData: FormData) {
   const { data: existente } = await supabase
     .from("servicios")
     .select("id")
-    .eq("factura_id", facturaId)
+    .or(`factura_id.eq.${facturaId},solicitud_id.eq.${factura.solicitud_id}`)
     .limit(1)
     .maybeSingle();
   if (existente) redirect(`/servicios/${existente.id}`);
@@ -80,7 +80,14 @@ export async function crearServicio(formData: FormData) {
   const sol: any = factura.solicitudes;
   const { data, error } = await supabase
     .from("servicios")
-    .insert({ factura_id: facturaId, sede_id: sol?.sede_id ?? null, frecuencia: sol?.frecuencia ?? null })
+    .insert({
+      factura_id: facturaId,
+      cliente_id: factura.cliente_id,
+      solicitud_id: factura.solicitud_id,
+      condicion: "factura",
+      sede_id: sol?.sede_id ?? null,
+      frecuencia: sol?.frecuencia ?? null,
+    })
     .select("id")
     .single();
   if (error) fallo("crearServicio", error);
@@ -96,6 +103,25 @@ export async function crearServicio(formData: FormData) {
   redirect(`/servicios/${data.id}`);
 }
 
+/** Servicio ejecutado antes de tener cotización o factura: lo autoriza un admin o supervisor con un motivo. */
+export async function iniciarServicioAutorizado(formData: FormData) {
+  const { supabase } = await requireRol(...GESTORES);
+  const solicitudId = idDe(formData, "solicitud_id");
+  const ruta = `/solicitudes/${solicitudId}?paso=servicio`;
+  const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 500);
+  if (motivo.length < 5) rechazar(ruta, "Escribe el motivo de la autorización (mínimo 5 caracteres).");
+
+  const { data, error } = await supabase.rpc("iniciar_servicio_autorizado", { p_solicitud: solicitudId, p_motivo: motivo });
+  if (error) {
+    if (error.code === "P0001") rechazar(ruta, error.message);
+    fallo("iniciarServicioAutorizado", error);
+  }
+
+  revalidatePath(`/solicitudes/${solicitudId}`);
+  revalidatePath("/servicios");
+  redirect(`/servicios/${data}`);
+}
+
 export async function cambiarEstadoServicio(formData: FormData) {
   const { supabase } = await requireRol(...GESTORES);
   const servicioId = idDe(formData, "servicio_id");
@@ -103,7 +129,7 @@ export async function cambiarEstadoServicio(formData: FormData) {
 
   const { data: s } = await supabase
     .from("servicios")
-    .select("id, estado, receptor_nombre, receptor_firma_url, facturas(solicitud_id)")
+    .select("id, estado, receptor_nombre, receptor_firma_url, solicitud_id")
     .eq("id", servicioId)
     .single();
   if (!s) throw new Error("Servicio no encontrado");
@@ -120,9 +146,12 @@ export async function cambiarEstadoServicio(formData: FormData) {
       .from("servicio_visitas")
       .select("id")
       .eq("servicio_id", servicioId)
+      .eq("estado", "realizada")
       .limit(1);
     if (eVisitas) fallo("cambiarEstadoServicio/visitas", eVisitas);
-    if (!visitas?.length) rechazar(ruta, "Registra al menos una visita (fecha y turno) antes de finalizar.");
+    if (!visitas?.length) {
+      rechazar(ruta, "Registra al menos una visita realizada (fecha y turno) antes de finalizar. Si hay visitas programadas, márcalas como realizadas.");
+    }
     if (!s.receptor_nombre) {
       rechazar(ruta, "Falta el nombre del receptor: escríbelo en Información general y pulsa Guardar.");
     }
@@ -133,13 +162,15 @@ export async function cambiarEstadoServicio(formData: FormData) {
   if (error) fallo("cambiarEstadoServicio", error);
 
   if (nuevo === "terminado") {
-    const solicitudId = (s.facturas as any)?.solicitud_id;
-    const { error: e2 } = await supabase
-      .from("solicitudes")
-      .update({ estado: "completada" })
-      .eq("id", solicitudId);
-    if (e2) fallo("cambiarEstadoServicio/solicitud", e2);
-    revalidatePath(`/solicitudes/${solicitudId}`);
+    const solicitudId = s.solicitud_id;
+    if (solicitudId) {
+      const { error: e2 } = await supabase
+        .from("solicitudes")
+        .update({ estado: "completada" })
+        .eq("id", solicitudId);
+      if (e2) fallo("cambiarEstadoServicio/solicitud", e2);
+      revalidatePath(`/solicitudes/${solicitudId}`);
+    }
   }
 
   revalidar(servicioId);
@@ -197,9 +228,26 @@ export async function agregarVisita(formData: FormData) {
   const turno = String(formData.get("turno"));
   if (!["dia", "noche"].includes(turno)) throw new Error("Turno inválido");
 
-  const { error } = await supabase.from("servicio_visitas").insert({ servicio_id: servicioId, fecha, turno });
+  const { error } = await supabase
+    .from("servicio_visitas")
+    .insert({ servicio_id: servicioId, fecha, turno, estado: "realizada" });
   if (error) fallo("agregarVisita", error);
   revalidar(servicioId);
+}
+
+export async function marcarVisitaRealizada(formData: FormData) {
+  const { supabase } = await requireRol(...EMPLEADOS);
+  const visitaId = idDe(formData, "visita_id");
+  const servicio = await servicioDeVisita(supabase, visitaId);
+
+  const { error } = await supabase
+    .from("servicio_visitas")
+    .update({ estado: "realizada" })
+    .eq("id", visitaId)
+    .in("estado", ["programada", "reprogramada"]);
+  if (error) fallo("marcarVisitaRealizada", error);
+  revalidar(servicio.id);
+  revalidatePath("/agenda");
 }
 
 export async function eliminarVisita(formData: FormData) {
