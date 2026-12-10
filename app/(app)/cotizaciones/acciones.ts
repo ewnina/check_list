@@ -68,7 +68,19 @@ export async function generarCotizacion(formData: FormData) {
   const areas = new Map<number, string>();
   for (const r of (respuestas ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
 
-  const { data: cotizacion, error } = await supabase
+  // Un área sin ninguna casilla marcada no deja respuestas: si no hay ninguna, se usan las áreas de la sede.
+  if (!areas.size) {
+    const { data: sede } = await supabase.from("solicitudes").select("sede_id").eq("id", solicitudId).single();
+    const { data: deLaSede, error: eAreas } = await supabase
+      .from("areas")
+      .select("id, nombre")
+      .eq("sede_id", sede?.sede_id ?? 0)
+      .order("id");
+    if (eAreas) fallo("generarCotizacion/areasSede", eAreas);
+    for (const a of deLaSede ?? []) areas.set(a.id, a.nombre);
+  }
+
+  const { data: cotizacion, error }= await supabase
     .from("cotizaciones")
     .insert({ solicitud_id: solicitudId })
     .select("id")
