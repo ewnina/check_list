@@ -53,6 +53,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
     nombre: c.nombre,
     vigente_desde: c.vigente_desde,
     vigente_hasta: c.vigente_hasta ?? "",
+    indefinido: !c.vigente_hasta,
     modalidad_cobro: c.modalidad_cobro,
     tarifa: String(c.tarifa),
     impuesto_pct: String(c.impuesto_pct),

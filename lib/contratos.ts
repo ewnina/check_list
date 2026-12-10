@@ -31,7 +31,7 @@ const texto = (f: Fuente, n: string) => String(f.get(n) ?? "").trim();
 
 /** Campos del formulario de contrato (también sirven para devolver lo escrito tras un error). */
 export const CAMPOS_CONTRATO = [
-  "cliente_id", "sede_id", "nombre", "vigente_desde", "vigente_hasta", "modalidad_cobro",
+  "cliente_id", "sede_id", "nombre", "vigente_desde", "vigente_hasta", "indefinido", "modalidad_cobro",
   "tarifa", "impuesto_pct", "ciclo_facturacion", "dia_corte", "activo", "notas",
 ];
 
@@ -49,7 +49,10 @@ export function leerContrato(f: Fuente): { datos: DatosContrato } | { error: str
 
   const desde = texto(f, "vigente_desde");
   if (!esFechaValida(desde)) return { error: "Elige la fecha de inicio de la vigencia." };
-  const hasta = texto(f, "vigente_hasta");
+  // Un contrato es indefinido (sin fecha final) o tiene fecha final; no se deja la duración sin decidir.
+  const indefinido = String(f.get("indefinido") ?? "") !== "";
+  const hasta = indefinido ? "" : texto(f, "vigente_hasta");
+  if (!indefinido && !hasta) return { error: "Elige la fecha final o marca «Duración indefinida»." };
   if (hasta && (!ISO.test(hasta) || !esFechaValida(hasta) || hasta < desde)) {
     return { error: "La fecha final debe ser válida y no anterior al inicio." };
   }

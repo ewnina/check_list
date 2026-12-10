@@ -5,7 +5,7 @@ function f(datos: Record<string, string>) {
   return new URLSearchParams(datos);
 }
 
-const base = { cliente_id: "1", nombre: "Contrato Barrick", vigente_desde: "2027-01-01", modalidad_cobro: "cuota_fija", ciclo_facturacion: "mensual" };
+const base = { cliente_id: "1", nombre: "Contrato Barrick", vigente_desde: "2027-01-01", indefinido: "on", modalidad_cobro: "cuota_fija", ciclo_facturacion: "mensual" };
 
 describe("leerContrato", () => {
   it("acepta un contrato válido con valores por defecto", () => {
@@ -20,10 +20,23 @@ describe("leerContrato", () => {
   it("rechaza datos inválidos", () => {
     expect(leerContrato(f({ ...base, cliente_id: "" }))).toHaveProperty("error");
     expect(leerContrato(f({ ...base, nombre: " " }))).toHaveProperty("error");
-    expect(leerContrato(f({ ...base, vigente_hasta: "2026-12-31" }))).toHaveProperty("error");
+    expect(leerContrato(f({ ...base, indefinido: "", vigente_hasta: "2026-12-31" }))).toHaveProperty("error");
     expect(leerContrato(f({ ...base, tarifa: "-5" }))).toHaveProperty("error");
     expect(leerContrato(f({ ...base, dia_corte: "32" }))).toHaveProperty("error");
     expect(leerContrato(f({ ...base, modalidad_cobro: "otra" }))).toHaveProperty("error");
+  });
+});
+
+describe("duración del contrato", () => {
+  const sinIndefinido = { cliente_id: "1", nombre: "C", vigente_desde: "2027-01-01", modalidad_cobro: "cuota_fija", ciclo_facturacion: "mensual" };
+
+  it("indefinido ignora la fecha final", () => {
+    expect(leerContrato(f({ ...base, vigente_hasta: "2027-12-31" }))).toMatchObject({ datos: { vigente_hasta: null } });
+  });
+
+  it("sin indefinido exige la fecha final", () => {
+    expect(leerContrato(f(sinIndefinido))).toHaveProperty("error");
+    expect(leerContrato(f({ ...sinIndefinido, vigente_hasta: "2027-12-31" }))).toMatchObject({ datos: { vigente_hasta: "2027-12-31" } });
   });
 });
 

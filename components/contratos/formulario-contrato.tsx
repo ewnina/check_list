@@ -8,6 +8,7 @@ export type ValoresContrato = {
   nombre: string;
   vigente_desde: string;
   vigente_hasta: string;
+  indefinido: boolean;
   modalidad_cobro: string;
   tarifa: string;
   impuesto_pct: string;
@@ -23,6 +24,7 @@ export const CONTRATO_NUEVO: ValoresContrato = {
   nombre: "",
   vigente_desde: "",
   vigente_hasta: "",
+  indefinido: true,
   modalidad_cobro: "cuota_fija",
   tarifa: "0",
   impuesto_pct: "18",
@@ -44,6 +46,7 @@ export function valoresDeParams(sp: Record<string, string | string[] | undefined
     nombre: g("nombre", ""),
     vigente_desde: g("vigente_desde", ""),
     vigente_hasta: g("vigente_hasta", ""),
+    indefinido: g("indefinido", "") !== "",
     modalidad_cobro: g("modalidad_cobro", "cuota_fija"),
     tarifa: g("tarifa", "0"),
     impuesto_pct: g("impuesto_pct", "18"),
@@ -113,10 +116,19 @@ export function FormularioContrato({ accion, etiquetaBoton, valores: v, clientes
           Vigente desde
           <input type="date" name="vigente_desde" required defaultValue={v.vigente_desde} className={campo} />
         </label>
-        <label className="flex flex-col gap-1">
-          Vigente hasta (opcional)
-          <input type="date" name="vigente_hasta" defaultValue={v.vigente_hasta} className={campo} />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            Vigente hasta
+            <input type="date" name="vigente_hasta" defaultValue={v.vigente_hasta} className={campo} />
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="indefinido" defaultChecked={v.indefinido} />
+            Duración indefinida (sin fecha final)
+          </label>
+          <span className="text-xs text-muted-foreground">
+            Si la marcas, el contrato corre desde la fecha de inicio hasta que lo desactives o le pongas una fecha final.
+          </span>
+        </div>
 
         <label className="flex flex-col gap-1">
           Modalidad de cobro
