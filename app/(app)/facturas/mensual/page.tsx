@@ -99,9 +99,9 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   return (
     <>
       <ContentHeader
-        titulo="Facturación mensual"
+        titulo="Facturación frecuencia"
         subtitulo="Facturas de contratos: mensual o bajo demanda, sin cotización."
-        migas={[{ texto: "Facturas", href: "/facturas" }, { texto: "Mensual" }]}
+        migas={[{ texto: "Facturas", href: "/facturas" }, { texto: "Frecuencia" }]}
       />
       <AvisoError mensaje={uno(sp.error)} />
 

@@ -67,7 +67,7 @@ export async function generarFacturaSinCotizacion(formData: FormData) {
     .eq("id", solicitudId)
     .single();
   if (eSolicitud) fallo("generarFacturaSinCotizacion/solicitud", eSolicitud);
-  if (solicitud.contrato_id) rechazar(ruta, "Las solicitudes de contrato se facturan desde Facturación mensual.");
+  if (solicitud.contrato_id) rechazar(ruta, "Las solicitudes de contrato se facturan desde Facturación frecuencia.");
   if (!ESTADOS_FACTURABLES.includes(solicitud.estado)) rechazar(ruta, "La solicitud no está lista para facturar: debe estar evaluada.");
 
   const { data: existentes } = await supabase.from("facturas").select("id").eq("solicitud_id", solicitudId).neq("estado", "anulada");
@@ -124,7 +124,7 @@ export async function generarFactura(formData: FormData) {
     rechazar(`/solicitudes/${solicitudId}`, "La solicitud no está lista para facturar: debe estar evaluada.");
   }
   if (solicitud.contrato_id) {
-    rechazar(`/solicitudes/${solicitudId}`, "Las solicitudes de contrato se facturan desde Facturación mensual.");
+    rechazar(`/solicitudes/${solicitudId}`, "Las solicitudes de contrato se facturan desde Facturación frecuencia.");
   }
   const cliente: any = solicitud.clientes;
 

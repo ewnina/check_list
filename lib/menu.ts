@@ -63,11 +63,12 @@ export const MENU: ItemMenu[] = [
   { titulo: "Cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["admin"] },
   { titulo: "Mis cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["cliente"] },
   { titulo: "Facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["admin"] },
-  { titulo: "Facturación mensual", href: "/facturas/mensual", icono: "mensual", seccion: "facturacion", roles: ["admin"] },
+  { titulo: "Facturación frecuencia", href: "/facturas/mensual", icono: "mensual", seccion: "facturacion", roles: ["admin"] },
   { titulo: "Mis facturas", href: "/facturas", icono: "facturas", seccion: "facturacion", roles: ["cliente"] },
   { titulo: "Control de NCF", href: "/admin/ncf", icono: "ncf", seccion: "facturacion", roles: ["admin"] },
 
   { titulo: "Contratos", href: "/admin/contratos", icono: "contratos", seccion: "administracion", roles: ["admin", "supervisor"] },
+  { titulo: "Nuevo contrato", href: "/admin/contratos/nuevo", icono: "contratos", seccion: "administracion", roles: ["admin"] },
   { titulo: "Clientes y sedes", href: "/admin/clientes", icono: "clientes", seccion: "administracion", roles: ["admin"] },
   { titulo: "Usuarios y roles", href: "/admin/usuarios", icono: "usuarios", seccion: "administracion", roles: ["admin"] },
 

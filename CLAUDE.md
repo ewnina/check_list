@@ -139,8 +139,8 @@ El menú lateral está agrupado en secciones (acordeón: solo está expandida la
 |---|---|---|---|
 | (sin título) | Dashboard | Dashboard | Dashboard |
 | Operación | Solicitudes · Agenda · Evaluaciones · Servicios · Pendientes · Operaciones · Reportes · Cumplimiento por cliente | Solicitudes · Agenda · Evaluaciones · Servicios · Operaciones · Reportes · Cumplimiento por cliente (Pendientes solo supervisor) | Mis solicitudes · Mi calendario · Mis reportes |
-| Facturación | Cotizaciones · Facturas · Facturación mensual · Control de NCF | — | Mis cotizaciones · Mis facturas |
-| Administración | Contratos · Clientes y sedes · Usuarios y roles | Contratos (solo lectura, sin tarifa) | — |
+| Facturación | Cotizaciones · Facturas · Facturación frecuencia · Control de NCF | — | Mis cotizaciones · Mis facturas |
+| Administración | Contratos · Nuevo contrato · Clientes y sedes · Usuarios y roles | Contratos (solo lectura, sin tarifa) | — |
 | Catálogos | Catálogo de checklist · Catálogo de plagas · Catálogo de productos | — | — |
 
 El menú se define en un solo archivo de configuración con `{ titulo, href, icono, seccion, roles[] }`; las secciones sin opciones para el rol no se muestran. Ocultar una opción del menú **no** sustituye la verificación de rol en la página.
