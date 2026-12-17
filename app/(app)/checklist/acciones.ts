@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { EMPLEADOS, requireRol } from "@/lib/auth";
-import { validarInspeccion, type ErrorInspeccion } from "@/lib/checklist";
+import { payloadInspeccion, validarInspeccion, type ErrorInspeccion } from "@/lib/checklist";
 
 type Resultado = { ok: true; id: number } | { ok: false; mensaje: string; errores?: ErrorInspeccion[] };
 
@@ -24,26 +24,7 @@ export async function guardarInspeccion(id: number | null, datos: unknown, final
     .maybeSingle();
   if (!lider) return { ok: false, mensaje: "El Team Líder no es válido." };
 
-  const payload = {
-    sede_id: d.sede_id,
-    team_leader_id: d.team_leader_id,
-    nombre_realizo: d.realizo.nombre,
-    firma_realizo_url: d.realizo.ruta,
-    nombre_recibio: d.recibio.nombre,
-    firma_recibio_url: d.recibio.ruta,
-    areas: d.areas.map((a) => ({
-      tipo_area_id: a.tipo_area_id,
-      area_nombre: a.area_nombre,
-      no_aplica: a.no_aplica,
-      items: a.items.map((i) => ({
-        item_id: i.item_id,
-        item: i.item,
-        resultado: a.no_aplica ? null : i.resultado,
-        observaciones: a.no_aplica ? "" : i.observaciones,
-        fotos: a.no_aplica ? [] : i.fotos,
-      })),
-    })),
-  };
+  const payload = payloadInspeccion(d);
 
   const { data, error } = await supabase.rpc("guardar_inspeccion", {
     p_id: id,

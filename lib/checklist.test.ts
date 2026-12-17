@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cumplimiento, progreso, validarInspeccion, type DatosInspeccion } from "./checklist";
+import { cumplimiento, payloadInspeccion, progreso, validarInspeccion, type DatosInspeccion } from "./checklist";
 
 const RUTA = "checklist_123e4567-e89b-12d3-a456-426614174000/firma_realizo_1.png";
 const RUTA2 = "checklist_123e4567-e89b-12d3-a456-426614174000/firma_recibio_2.png";
@@ -81,5 +81,24 @@ describe("progreso y cumplimiento", () => {
     expect(cumplimiento(d.areas)).toBe(100);
     d.areas[0].items[0].resultado = "no";
     expect(cumplimiento(d.areas)).toBe(50);
+  });
+});
+
+describe("payloadInspeccion", () => {
+  const FOTO = "checklist_123e4567-e89b-12d3-a456-426614174000/foto_1_0.jpg";
+
+  it("conserva las fotos tras validar y las envía al guardar", () => {
+    const d = base();
+    d.areas[0].items[0].fotos = [FOTO];
+    const v = validarInspeccion(d, true);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(payloadInspeccion(v.datos).areas[0].items[0].fotos).toEqual([FOTO]);
+  });
+
+  it("vacía las fotos de las secciones No aplica", () => {
+    const d = base();
+    d.areas[1].items[0].fotos = [FOTO];
+    expect(payloadInspeccion(d).areas[1].items[0].fotos).toEqual([]);
   });
 });

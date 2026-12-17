@@ -17,6 +17,7 @@ export function AreaSection({
   errores,
   fotoUrls,
   subiendoFoto,
+  errorFoto,
   onAgregarFotos,
   onQuitarFoto,
 }: {
@@ -31,6 +32,7 @@ export function AreaSection({
   errores: ErrorInspeccion[];
   fotoUrls: Record<string, string>;
   subiendoFoto: string | null;
+  errorFoto: { clave: string; texto: string } | null;
   onAgregarFotos: (item: number, archivos: File[]) => void;
   onQuitarFoto: (item: number, ruta: string) => void;
 }) {
@@ -102,6 +104,7 @@ export function AreaSection({
                 onCambio={(c) => onCambioItem(j, c)}
                 fotoUrls={fotoUrls}
                 subiendoFoto={subiendoFoto === `${indice}-${j}`}
+                errorFoto={errorFoto?.clave === `${indice}-${j}` ? errorFoto.texto : null}
                 onAgregarFotos={(f) => onAgregarFotos(j, f)}
                 onQuitarFoto={(r) => onQuitarFoto(j, r)}
                 error={errores.find((e) => e.area === indice && e.campo === `item-${j}`)?.mensaje}

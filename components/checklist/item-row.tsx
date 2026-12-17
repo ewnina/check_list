@@ -12,6 +12,7 @@ export function ItemRow({
   error,
   fotoUrls,
   subiendoFoto,
+  errorFoto,
   onAgregarFotos,
   onQuitarFoto,
 }: {
@@ -21,6 +22,7 @@ export function ItemRow({
   error?: string;
   fotoUrls: Record<string, string>;
   subiendoFoto: boolean;
+  errorFoto: string | null;
   onAgregarFotos: (archivos: File[]) => void;
   onQuitarFoto: (ruta: string) => void;
 }) {
@@ -83,6 +85,8 @@ export function ItemRow({
         />
       </label>
       {error && <p className="text-xs text-danger">{error}</p>}
+
+      {errorFoto && <p role="alert" className="text-xs text-danger">{errorFoto}</p>}
 
       {(item.fotos.length > 0 || !deshabilitado) && (
         <div className="flex flex-wrap items-center gap-2">

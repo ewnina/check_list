@@ -129,3 +129,27 @@ export function horaDe(iso: string | Date) {
 }
 
 export const fechaHoraDe = (iso: string | Date) => `${fechaDe(iso)} ${horaDe(iso)}`;
+
+/** Cuerpo que recibe `guardar_inspeccion()`: las secciones «No aplica» van sin respuestas ni fotos. */
+export function payloadInspeccion(d: DatosInspeccion) {
+  return {
+    sede_id: d.sede_id,
+    team_leader_id: d.team_leader_id,
+    nombre_realizo: d.realizo.nombre,
+    firma_realizo_url: d.realizo.ruta,
+    nombre_recibio: d.recibio.nombre,
+    firma_recibio_url: d.recibio.ruta,
+    areas: d.areas.map((a) => ({
+      tipo_area_id: a.tipo_area_id,
+      area_nombre: a.area_nombre,
+      no_aplica: a.no_aplica,
+      items: a.items.map((i) => ({
+        item_id: i.item_id,
+        item: i.item,
+        resultado: a.no_aplica ? null : i.resultado,
+        observaciones: a.no_aplica ? "" : i.observaciones,
+        fotos: a.no_aplica ? [] : i.fotos,
+      })),
+    })),
+  };
+}

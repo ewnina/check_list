@@ -61,6 +61,7 @@ export function InspeccionForm({
   const [subiendo, setSubiendo] = useState<Rol | null>(null);
   const [urlsFotos, setUrlsFotos] = useState<Record<string, string>>(fotoUrls);
   const [subiendoFoto, setSubiendoFoto] = useState<string | null>(null);
+  const [errorFoto, setErrorFoto] = useState<{ clave: string; texto: string } | null>(null);
   const [ahora, setAhora] = useState<string | null>(fechaHora);
 
   useEffect(() => {
@@ -86,7 +87,7 @@ export function InspeccionForm({
     const permitidas = archivos.slice(0, MAX_FOTOS_ITEM - actuales.length);
     if (!permitidas.length) return;
     setSubiendoFoto(`${area}-${item}`);
-    setAviso(null);
+    setErrorFoto(null);
     const nuevas: string[] = [];
     const vistasNuevas: Record<string, string> = {};
     try {
@@ -102,7 +103,7 @@ export function InspeccionForm({
       }
     } catch (err) {
       console.error("[checklist/foto]", err);
-      setAviso({ tipo: "error", texto: "No se pudo subir alguna foto. Inténtalo de nuevo." });
+      setErrorFoto({ clave: `${area}-${item}`, texto: "No se pudo subir la foto. Inténtalo de nuevo o elige otra imagen." });
     }
     setSubiendoFoto(null);
     if (nuevas.length) {
@@ -252,6 +253,7 @@ export function InspeccionForm({
           errores={errores}
           fotoUrls={urlsFotos}
           subiendoFoto={subiendoFoto}
+          errorFoto={errorFoto?.clave.startsWith(`${i}-`) ? errorFoto : null}
           onAgregarFotos={(j, f) => agregarFotos(i, j, f)}
           onQuitarFoto={(j, r) => cambiarItem(i, j, { fotos: datos.areas[i].items[j].fotos.filter((x) => x !== r) })}
         />
