@@ -92,6 +92,16 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
                 <Download className="h-4 w-4" /> Descargar PDF
               </a>
               {esEmpleado && (
+                <a
+                  href={`/checklist/${i.id}/pdf?ver=1&regenerar=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+                >
+                  Regenerar PDF
+                </a>
+              )}
+              {esEmpleado && (
                 <EnviarInspeccion
                   datos={{ inspeccionId: i.id, numero: i.numero, lugar: textoSede, fecha: fechaDe(i.fecha_hora) }}
                   correoConfigurado={!!process.env.RESEND_API_KEY && !!process.env.RESEND_FROM}

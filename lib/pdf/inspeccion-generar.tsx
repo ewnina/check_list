@@ -13,7 +13,7 @@ export const BUCKET_PDF = "inspecciones-pdf";
  * (una inspección finalizada no cambia); si no, lo genera y, con `guardar`, lo almacena.
  * Devuelve null si no existe, no es visible para el usuario o aún es borrador.
  */
-export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { guardar }: { guardar: boolean }) {
+export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { guardar, forzar = false }: { guardar: boolean; forzar?: boolean }) {
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
@@ -27,16 +27,18 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
   const lugar = `${sede?.clientes?.nombre ?? "—"} · ${sede?.nombre ?? "—"}`;
   const resumen = { numero: i.numero as string, lugar, fecha: fechaDe(i.fecha_hora) };
 
-  if (i.pdf_path) {
+  if (i.pdf_path && !forzar) {
     const { data } = await supabase.storage.from(BUCKET_PDF).download(i.pdf_path);
     if (data) return { ...resumen, pdf: new Uint8Array(await data.arrayBuffer()) };
   }
 
+  let faltantes = 0;
   async function descargar(ruta: string | null) {
     if (!ruta) return null;
     const { data, error } = await supabase.storage.from("evidencias").download(ruta);
     if (error || !data) {
-      console.error("[checklist/pdf/descarga]", error?.message);
+      faltantes++;
+      console.error("[checklist/pdf/descarga]", ruta, error?.message);
       return null;
     }
     return Buffer.from(await data.arrayBuffer());
@@ -81,7 +83,8 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
 
   const pdf = new Uint8Array(await renderToBuffer(<InspeccionPDF datos={datos} logo={logo} />));
 
-  if (guardar) {
+  // Un PDF al que le faltaron fotos o firmas no se guarda, para no repetir el defecto en cada descarga.
+  if (guardar && faltantes === 0) {
     const ruta = `${i.id}.pdf`;
     const { error } = await supabase.storage
       .from(BUCKET_PDF)
