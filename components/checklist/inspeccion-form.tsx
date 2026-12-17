@@ -1,0 +1,330 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Save } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { guardarInspeccion } from "@/app/(app)/checklist/acciones";
+import { comprimirImagen } from "@/lib/imagen-cliente";
+import {
+  MAX_FOTOS_ITEM,
+  cumplimiento,
+  fechaDe,
+  fechaHoraDe,
+  horaDe,
+  progreso,
+  validarInspeccion,
+  type DatosInspeccion,
+  type ErrorInspeccion,
+  type FirmaForm,
+  type ItemForm,
+} from "@/lib/checklist";
+import { AvisoError } from "@/components/layout/aviso-error";
+import { Card } from "@/components/layout/card";
+import { AreaSection } from "./area-section";
+import { Combobox, type OpcionCombo } from "./combobox";
+import { SignaturePad } from "./signature-pad";
+
+type Rol = "realizo" | "recibio";
+type Vistas = Record<Rol, string | null>;
+
+const campoTexto = "h-11 w-full rounded border bg-card px-3 disabled:cursor-not-allowed disabled:bg-muted";
+
+export function InspeccionForm({
+  inspeccionId,
+  numero,
+  inicial,
+  sedes,
+  lideres,
+  fechaHora,
+  firmaUrls,
+  fotoUrls = {},
+  soloLectura = false,
+}: {
+  inspeccionId: number | null;
+  numero: string | null;
+  inicial: DatosInspeccion;
+  sedes: OpcionCombo[];
+  lideres: OpcionCombo[];
+  fechaHora: string | null;
+  firmaUrls: Vistas;
+  fotoUrls?: Record<string, string>;
+  soloLectura?: boolean;
+}) {
+  const router = useRouter();
+  const [pendiente, iniciar] = useTransition();
+  const [datos, setDatos] = useState<DatosInspeccion>(inicial);
+  const [abiertas, setAbiertas] = useState<boolean[]>(() => inicial.areas.map(() => !soloLectura));
+  const [errores, setErrores] = useState<ErrorInspeccion[]>([]);
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const [vistas, setVistas] = useState<Vistas>(firmaUrls);
+  const [subiendo, setSubiendo] = useState<Rol | null>(null);
+  const [urlsFotos, setUrlsFotos] = useState<Record<string, string>>(fotoUrls);
+  const [subiendoFoto, setSubiendoFoto] = useState<string | null>(null);
+  const [ahora, setAhora] = useState<string | null>(fechaHora);
+
+  useEffect(() => {
+    if (!fechaHora) setAhora(new Date().toISOString());
+  }, [fechaHora]);
+
+  const { completas, total } = progreso(datos.areas);
+  const pct = cumplimiento(datos.areas);
+  const bloqueado = soloLectura || pendiente;
+  const errorDe = (campo: string) => errores.find((e) => e.area === null && e.campo === campo)?.mensaje;
+
+  function cambiarItem(area: number, item: number, cambio: Partial<ItemForm>) {
+    setDatos((d) => ({
+      ...d,
+      areas: d.areas.map((a, i) =>
+        i !== area ? a : { ...a, items: a.items.map((it, j) => (j === item ? { ...it, ...cambio } : it)) },
+      ),
+    }));
+  }
+
+  async function agregarFotos(area: number, item: number, archivos: File[]) {
+    const actuales = datos.areas[area].items[item].fotos;
+    const permitidas = archivos.slice(0, MAX_FOTOS_ITEM - actuales.length);
+    if (!permitidas.length) return;
+    setSubiendoFoto(`${area}-${item}`);
+    setAviso(null);
+    const nuevas: string[] = [];
+    const vistasNuevas: Record<string, string> = {};
+    try {
+      const carpeta = `checklist_${crypto.randomUUID()}`;
+      const supabase = createClient();
+      for (const [n, archivo] of permitidas.entries()) {
+        const jpg = await comprimirImagen(archivo);
+        const ruta = `${carpeta}/foto_${Date.now()}_${n}.jpg`;
+        const { error } = await supabase.storage.from("evidencias").upload(ruta, jpg, { contentType: "image/jpeg" });
+        if (error) throw error;
+        nuevas.push(ruta);
+        vistasNuevas[ruta] = URL.createObjectURL(jpg);
+      }
+    } catch (err) {
+      console.error("[checklist/foto]", err);
+      setAviso({ tipo: "error", texto: "No se pudo subir alguna foto. Inténtalo de nuevo." });
+    }
+    setSubiendoFoto(null);
+    if (nuevas.length) {
+      setUrlsFotos((u) => ({ ...u, ...vistasNuevas }));
+      cambiarItem(area, item, { fotos: [...actuales, ...nuevas] });
+    }
+  }
+
+  function cambiarNoAplica(area: number, valor: boolean) {
+    const a = datos.areas[area];
+    const conDatos = a.items.some((i) => i.resultado || i.observaciones.trim() || i.fotos.length);
+    if (valor && conDatos && !window.confirm(`Se borrarán las respuestas de «${a.area_nombre}». ¿Continuar?`)) return;
+    setDatos((d) => ({
+      ...d,
+      areas: d.areas.map((x, i) =>
+        i !== area
+          ? x
+          : {
+              ...x,
+              no_aplica: valor,
+              items: valor ? x.items.map((it) => ({ ...it, resultado: null, observaciones: "", fotos: [] })) : x.items,
+            },
+      ),
+    }));
+  }
+
+  function cambiarFirma(rol: Rol, cambio: Partial<FirmaForm>) {
+    setDatos((d) => ({ ...d, [rol]: { ...d[rol], ...cambio } }));
+  }
+
+  async function subirFirma(rol: Rol, png: Blob) {
+    setSubiendo(rol);
+    setAviso(null);
+    const ruta = `checklist_${crypto.randomUUID()}/firma_${rol}_${Date.now()}.png`;
+    const { error } = await createClient().storage.from("evidencias").upload(ruta, png, { contentType: "image/png" });
+    setSubiendo(null);
+    if (error) {
+      console.error("[checklist/firma]", error.message);
+      setAviso({ tipo: "error", texto: "No se pudo subir la firma. Inténtalo de nuevo." });
+      return;
+    }
+    cambiarFirma(rol, { ruta, at: new Date().toISOString() });
+    setVistas((v) => ({ ...v, [rol]: URL.createObjectURL(png) }));
+  }
+
+  function borrarFirma(rol: Rol) {
+    cambiarFirma(rol, { ruta: null, at: null });
+    setVistas((v) => ({ ...v, [rol]: null }));
+  }
+
+  function irAlError(e: ErrorInspeccion) {
+    let destino = "firmas";
+    if (e.area !== null) {
+      destino = `area-${e.area}`;
+      setAbiertas((a) => a.map((x, i) => (i === e.area ? true : x)));
+    } else if (e.campo === "sede" || e.campo === "lider") destino = "encabezado";
+    setTimeout(() => document.getElementById(destino)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
+
+  function guardar(finalizar: boolean) {
+    setAviso(null);
+    const v = validarInspeccion(datos, finalizar);
+    if (!v.ok) {
+      setErrores(v.errores);
+      setAviso({ tipo: "error", texto: `Revisa el formulario: ${v.errores.length} ${v.errores.length === 1 ? "pendiente" : "pendientes"}.` });
+      irAlError(v.errores[0]);
+      return;
+    }
+    setErrores([]);
+    iniciar(async () => {
+      const r = await guardarInspeccion(inspeccionId, datos, finalizar);
+      if (!r.ok) {
+        setErrores(r.errores ?? []);
+        setAviso({ tipo: "error", texto: r.mensaje });
+        if (r.errores?.length) irAlError(r.errores[0]);
+        return;
+      }
+      if (finalizar || inspeccionId === null) {
+        router.replace(`/checklist/${r.id}`);
+        router.refresh();
+      } else {
+        setAviso({ tipo: "ok", texto: "Borrador guardado." });
+      }
+    });
+  }
+
+  const barra = (
+    <div className="flex items-center gap-3 text-sm" role="status">
+      <span className="whitespace-nowrap font-medium">
+        {completas}/{total} secciones
+      </span>
+      <div className="h-2 flex-1 overflow-hidden rounded bg-border" aria-hidden="true">
+        <div className="h-full bg-success transition-all" style={{ width: `${total ? (completas / total) * 100 : 0}%` }} />
+      </div>
+      {pct !== null && <span className="whitespace-nowrap text-muted-foreground">{pct}% Ok</span>}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div id="encabezado" className="scroll-mt-20 md:sticky md:top-14 md:z-10">
+        <Card>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Combobox
+              etiqueta="Lugar"
+              opciones={sedes}
+              valor={datos.sede_id}
+              onCambio={(v) => setDatos((d) => ({ ...d, sede_id: Number(v) }))}
+              placeholder="Cliente · Sede"
+              deshabilitado={bloqueado}
+              error={errorDe("sede")}
+            />
+            <Combobox
+              etiqueta="Team Líder"
+              opciones={lideres}
+              valor={datos.team_leader_id}
+              onCambio={(v) => setDatos((d) => ({ ...d, team_leader_id: String(v) }))}
+              deshabilitado={bloqueado}
+              error={errorDe("lider")}
+            />
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Fecha
+              <input readOnly value={ahora ? fechaDe(ahora) : ""} className={campoTexto} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Hora
+              <input readOnly value={ahora ? horaDe(ahora) : ""} className={campoTexto} />
+            </label>
+          </div>
+          {numero && <p className="mt-2 font-mono text-xs text-muted-foreground">{numero}</p>}
+          <div className="mt-3 hidden md:block">{barra}</div>
+        </Card>
+      </div>
+      <div className="sticky top-14 z-10 rounded bg-card px-4 py-2 shadow-card md:hidden">{barra}</div>
+
+      {datos.areas.map((area, i) => (
+        <AreaSection
+          key={area.tipo_area_id ?? `${area.area_nombre}-${i}`}
+          id={`area-${i}`}
+          area={area}
+          indice={i}
+          abierta={abiertas[i] ?? true}
+          onAlternar={() => setAbiertas((a) => a.map((x, j) => (j === i ? !x : x)))}
+          onCambioItem={(j, c) => cambiarItem(i, j, c)}
+          onNoAplica={(v) => cambiarNoAplica(i, v)}
+          soloLectura={bloqueado}
+          errores={errores}
+          fotoUrls={urlsFotos}
+          subiendoFoto={subiendoFoto}
+          onAgregarFotos={(j, f) => agregarFotos(i, j, f)}
+          onQuitarFoto={(j, r) => cambiarItem(i, j, { fotos: datos.areas[i].items[j].fotos.filter((x) => x !== r) })}
+        />
+      ))}
+      {errorDe("areas") && <p className="text-sm text-danger">{errorDe("areas")}</p>}
+
+      <div id="firmas" className="scroll-mt-40">
+        <Card titulo="Firmas">
+          <div className="grid gap-6 md:grid-cols-2">
+            {(
+              [
+                ["realizo", "Realizó"],
+                ["recibio", "Recibió conforme"],
+              ] as [Rol, string][]
+            ).map(([rol, titulo]) => (
+              <div key={rol} className="flex flex-col gap-3">
+                <h3 className="font-semibold">{titulo}</h3>
+                <label className="flex flex-col gap-1 text-sm">
+                  Nombre del firmante <span className="sr-only">(obligatorio)</span>
+                  <input
+                    value={datos[rol].nombre}
+                    onChange={(e) => cambiarFirma(rol, { nombre: e.target.value })}
+                    disabled={bloqueado}
+                    maxLength={120}
+                    aria-invalid={!!errorDe(rol)}
+                    className={campoTexto}
+                  />
+                </label>
+                <SignaturePad
+                  titulo={titulo}
+                  imagenUrl={datos[rol].ruta ? vistas[rol] : null}
+                  onConfirmar={(png) => subirFirma(rol, png)}
+                  onBorrar={() => borrarFirma(rol)}
+                  deshabilitado={bloqueado}
+                  guardando={subiendo === rol}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Fecha y hora de la firma: {datos[rol].at ? fechaHoraDe(datos[rol].at) : "se registra al confirmar la firma"}
+                </p>
+                {errorDe(rol) && <p className="text-xs text-danger">{errorDe(rol)}</p>}
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {aviso?.tipo === "error" && <AvisoError mensaje={aviso.texto} />}
+      {aviso?.tipo === "ok" && (
+        <p role="status" className="flex items-center gap-2 rounded border border-success bg-success/10 p-3 text-sm">
+          <CheckCircle2 className="h-4 w-4 text-success" /> {aviso.texto}
+        </p>
+      )}
+
+      {!soloLectura && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => guardar(false)}
+            disabled={pendiente || subiendo !== null || subiendoFoto !== null}
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded border bg-card px-5 hover:bg-accent disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" /> {pendiente ? "Guardando..." : "Guardar borrador"}
+          </button>
+          <button
+            type="button"
+            onClick={() => guardar(true)}
+            disabled={pendiente || subiendo !== null || subiendoFoto !== null}
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded bg-primary px-5 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          >
+            <CheckCircle2 className="h-4 w-4" /> Finalizar inspección
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

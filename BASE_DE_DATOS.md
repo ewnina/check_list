@@ -595,3 +595,17 @@ Ruta sugerida para las fotos: `servicio_<id>/hallazgo_<id>/<nombre>.jpg`. Para m
 - `es_superusuario()`: `true` si el usuario actual es admin con la marca.
 - Trigger `antes_de_crear_usuario` (before insert en `auth.users` → `validar_invitacion()`): rechaza el registro de correos sin invitación pendiente. Tampoco se pueden crear usuarios desde el panel de Supabase sin invitación previa.
 - `crear_perfil()` toma rol, empresa y nombre de la invitación y la marca como usada.
+
+## Check list de inspección (`migracion_checklist.sql`)
+
+Inspección independiente de solicitudes, cotizaciones y facturas, para cualquier cliente y sede.
+
+- `inspecciones`: `numero` único (`CF-CHECK-100001`, de la secuencia `inspeccion_numero_seq` vía `siguiente_numero_inspeccion()`), `cliente_id`, `sede_id`, `team_leader_id` y `team_leader_nombre` (copia del nombre, porque el cliente no lee `perfiles`), `creado_por`, `estado` (`borrador` / `finalizada`), `fecha_hora` (`now()` del servidor), `finalizada_at` y **un solo par de firmas**: `nombre_realizo`, `firma_realizo_url`, `firma_realizo_at`, `nombre_recibio`, `firma_recibio_url`, `firma_recibio_at` (rutas del bucket `evidencias`, `checklist_<uuid>/firma_<rol>_<ts>.png`). Un `check` exige nombres y firmas cuando está finalizada.
+- `inspeccion_areas`: sección copiada del catálogo (`tipo_area_id`, `area_nombre`, `no_aplica`, `orden`).
+- `inspeccion_items`: `item_id`, `item` (texto copiado), `resultado` (`ok` / `no` / null), `observaciones`, `orden`.
+- `guardar_inspeccion(p_id, p_datos jsonb, p_finalizar)`: crea o actualiza todo en una transacción (borra y reinserta secciones e ítems); solo empleados; no modifica una inspección finalizada.
+- RLS: empleados todo; el cliente solo lee las **finalizadas** de su empresa (`cliente_id = mi_cliente()`), también en las tablas hijas.
+
+- `inspeccion_item_fotos` (`migracion_checklist_fotos.sql`, ejecutar después de `migracion_checklist.sql`): hasta 5 fotos por ítem (`inspeccion_item_id`, `storage_path` en el bucket `evidencias`, `checklist_<uuid>/foto_<ts>_<n>.jpg`). La misma migración redefine `guardar_inspeccion()` para guardar `item.fotos` (arreglo de rutas). Mismas políticas RLS que los ítems.
+
+**Envíos** (`migracion_checklist_envios.sql`, ejecutar después de `migracion_checklist_fotos.sql`): `inspecciones.pdf_path` y `pdf_generado_at` (PDF guardado en el bucket privado `inspecciones-pdf`, `<id>.pdf`, solo empleados); `inspeccion_envios` (`inspeccion_id`, `canal` email/whatsapp, `destinatario`, `estado` enviado/error, `error_msg`, `enviado_por`, `enviado_at`; solo empleados). El correo usa Resend (`RESEND_API_KEY`, `RESEND_FROM`, opcional `APP_URL`, solo en el servidor); WhatsApp abre `wa.me` con un enlace firmado de 7 días.

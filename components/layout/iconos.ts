@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
+  ClipboardPen,
   FlaskConical,
   Handshake,
   FileBarChart,
@@ -40,4 +41,5 @@ export const ICONOS: Record<IconoMenu, LucideIcon> = {
   plagas: Bug,
   productos: FlaskConical,
   operaciones: Activity,
+  checklist: ClipboardPen,
 };
