@@ -22,8 +22,8 @@ async function abrir(archivo: File): Promise<Fuente> {
   }
 }
 
-/** Reduce una foto del celular (lado mayor 1280 px, JPEG 80 %) antes de subirla. */
-export async function comprimirImagen(archivo: File, ladoMax = 1280): Promise<Blob> {
+/** Reduce una foto del celular (lado mayor 1024 px, JPEG 80 %) antes de subirla. */
+export async function comprimirImagen(archivo: File, ladoMax = 1024): Promise<Blob> {
   const fuente = await abrir(archivo);
   try {
     const escala = Math.min(1, ladoMax / Math.max(fuente.ancho, fuente.alto));
