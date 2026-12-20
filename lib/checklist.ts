@@ -15,10 +15,15 @@ export type ItemForm = {
 
 export type AreaForm = {
   tipo_area_id: number | null;
+  /** Área real de la sede (`areas.id`) a la que corresponde la sección; opcional. */
+  area_id: number | null;
   area_nombre: string;
   no_aplica: boolean;
   items: ItemForm[];
 };
+
+/** Área real de una sede, ofrecida en cada sección del formulario. */
+export type AreaSede = { id: number; sede_id: number; tipo_area_id: number | null; nombre: string };
 
 export type FirmaForm = { nombre: string; ruta: string | null; at: string | null };
 
@@ -43,6 +48,7 @@ const itemSchema = z.object({
 
 const areaSchema = z.object({
   tipo_area_id: z.number().int().positive().nullable(),
+  area_id: z.number().int().positive().nullable(),
   area_nombre: z.string().min(1).max(120),
   no_aplica: z.boolean(),
   items: z.array(itemSchema).max(50),
@@ -108,6 +114,11 @@ export function progreso(areas: AreaForm[]) {
   return { completas, total: aplicables.length };
 }
 
+/** Cantidad de ítems marcados «No» en las secciones que aplican (condición para ofrecer «Crear servicio»). */
+export function itemsConNo(areas: { no_aplica: boolean; items: { resultado: Resultado | null }[] }[]) {
+  return areas.filter((a) => !a.no_aplica).reduce((n, a) => n + a.items.filter((i) => i.resultado === "no").length, 0);
+}
+
 /** Cumplimiento: porcentaje de ítems Ok entre los respondidos de las secciones que aplican. */
 export function cumplimiento(areas: AreaForm[]) {
   const items = areas.filter((a) => !a.no_aplica).flatMap((a) => a.items).filter((i) => i.resultado);
@@ -141,6 +152,7 @@ export function payloadInspeccion(d: DatosInspeccion) {
     firma_recibio_url: d.recibio.ruta,
     areas: d.areas.map((a) => ({
       tipo_area_id: a.tipo_area_id,
+      area_id: a.no_aplica ? null : a.area_id,
       area_nombre: a.area_nombre,
       no_aplica: a.no_aplica,
       items: a.items.map((i) => ({

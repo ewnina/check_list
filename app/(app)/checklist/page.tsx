@@ -38,7 +38,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("inspecciones")
-    .select("id, numero, estado, fecha_hora, team_leader_nombre, sedes(nombre), clientes(nombre)", { count: "exact" })
+    .select("id, numero, estado, fecha_hora, solicitud_id, team_leader_nombre, sedes(nombre), clientes(nombre)", { count: "exact" })
     .order("id", { ascending: false })
     .range(filas.desde, filas.hasta);
 
@@ -74,6 +74,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
         </>
       ),
     },
+    { titulo: "Solicitud", desde: "md", clase: "whitespace-nowrap", celda: (f) => (f.solicitud_id ? `#${f.solicitud_id}` : "—") },
     { titulo: "Team Líder", desde: "lg", celda: (f) => f.team_leader_nombre || "—" },
     {
       titulo: "Fecha",

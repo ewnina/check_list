@@ -3,16 +3,16 @@ import { fechaCorta, moneda } from "@/lib/fumi";
 
 type Supabase = Awaited<ReturnType<typeof requireSesion>>["supabase"];
 
-export type TipoVinculo = "solicitudes" | "evaluaciones" | "cotizaciones" | "facturas" | "servicios" | "contratos";
+export type TipoVinculo = "solicitudes" | "inspecciones" | "cotizaciones" | "facturas" | "servicios" | "contratos";
 export type OpcionVinculo = { id: number; etiqueta: string };
 
 const corto = (t: string | null | undefined, n: number) => ((t ?? "").length > n ? `${(t ?? "").slice(0, n)}…` : (t ?? ""));
 
 const CONFIG: Record<TipoVinculo, { columnas: string; etiqueta: (f: any) => string }> = {
   solicitudes: { columnas: "id, descripcion", etiqueta: (f) => `Solicitud #${f.id} · ${corto(f.descripcion, 40)}` },
-  evaluaciones: {
-    columnas: "id, fecha, completada",
-    etiqueta: (f) => `Evaluación #${f.id} · ${fechaCorta(f.fecha)} · ${f.completada ? "Completada" : "En curso"}`,
+  inspecciones: {
+    columnas: "id, numero, fecha_hora, sedes(nombre)",
+    etiqueta: (f) => `${f.numero ?? `Inspección #${f.id}`} · ${f.sedes?.nombre ?? "Sin sede"} · ${fechaCorta(f.fecha_hora)}`,
   },
   cotizaciones: {
     columnas: "id, numero, fecha, total",

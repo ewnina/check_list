@@ -9,7 +9,6 @@ import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
 import { cambiarEstadoSolicitud } from "../acciones";
-import { iniciarEvaluacion } from "@/app/(app)/evaluaciones/acciones";
 
 const boton = "rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90";
 const fila = "flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm hover:bg-accent";
@@ -42,9 +41,9 @@ async function Detalle({
     .single();
   if (!s) notFound();
 
-  const [{ data: evaluaciones }, { data: cotizaciones }, { data: facturas }, { data: servicios }, { data: serviciosContrato }] =
+  const [{ data: inspecciones }, { data: cotizaciones }, { data: facturas }, { data: servicios }, { data: serviciosContrato }] =
     await Promise.all([
-      supabase.from("evaluaciones").select("id, fecha, completada, perfiles(nombre)").eq("solicitud_id", s.id).order("id"),
+      supabase.from("inspecciones").select("id, numero, fecha_hora, estado, team_leader_nombre").eq("solicitud_id", s.id).order("id"),
       supabase.from("cotizaciones").select("id, numero, fecha, total, estado").eq("solicitud_id", s.id).order("id"),
       supabase.from("facturas").select("id, numero, fecha, total, estado").eq("solicitud_id", s.id).order("id"),
       supabase.from("servicios").select("id, estado, created_at, periodo").eq("solicitud_id", s.id).order("id"),
@@ -132,24 +131,23 @@ async function Detalle({
       <Card titulo="Documentos asociados">
         <div className="flex flex-col gap-5">
           <Grupo
-            titulo="Evaluaciones"
-            hayFilas={!!evaluaciones?.length}
-            vacio={esEmpleado ? "Ninguna evaluación asociada." : "Un técnico revisará tu solicitud y programará la inspección."}
+            titulo="Inspecciones"
+            hayFilas={!!inspecciones?.length}
+            vacio={esEmpleado ? "Ninguna inspección asociada." : "Un técnico revisará tu solicitud y programará la inspección."}
           >
-            {evaluaciones?.map((e: any) => (
-              <Link key={e.id} href={`/evaluaciones/${e.id}`} className={fila}>
+            {inspecciones?.map((e: any) => (
+              <Link key={e.id} href={`/checklist/${e.id}`} className={fila}>
                 <span>
-                  Inspección del {fechaCorta(e.fecha)} · Team líder: {e.perfiles?.nombre ?? "—"}
+                  {e.numero ?? `#${e.id}`} · {fechaCorta(e.fecha_hora)} · Team líder: {e.team_leader_nombre ?? "—"}
                 </span>
-                <span>{e.completada ? "Completada" : "En curso"}</span>
+                <span>{e.estado === "finalizada" ? "Finalizada" : "Borrador"}</span>
               </Link>
             ))}
           </Grupo>
           {esEmpleado && (
-            <form action={iniciarEvaluacion}>
-              <input type="hidden" name="solicitud_id" value={s.id} />
-              <button className={`${boton} cursor-pointer`}>Nueva evaluación para esta solicitud</button>
-            </form>
+            <Link href={`/checklist/nuevo?solicitud=${s.id}`} className={`${boton} inline-block self-start`}>
+              Nueva inspección para esta solicitud
+            </Link>
           )}
 
           <Grupo titulo="Cotizaciones" hayFilas={!!cotizaciones?.length} vacio="Ninguna cotización asociada.">

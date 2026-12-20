@@ -25,12 +25,15 @@ import {
   eliminarAplicacion,
   eliminarHallazgo,
   eliminarVisita,
+  guardarPlanHallazgo,
   guardarReceptor,
   marcarVisitaRealizada,
   quitarPersonal,
   registrarAplicacion,
   registrarHallazgo,
+  registrarHallazgoDesdeInspeccion,
 } from "../acciones";
+import { PLAN_ESTADOS, textoPlan } from "@/lib/plan-accion";
 import { Firma } from "./firma";
 import { SubirFotos } from "./subir-fotos";
 
@@ -76,7 +79,7 @@ async function Detalle({
     supabase
       .from("servicio_visitas")
       .select(
-        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, areas(nombre), perfiles(nombre), hallazgo_fotos(id, storage_path))",
+        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, inspeccion_item_id, plan_estado, plan_fecha, plan_responsable, plan_observaciones, areas(nombre), perfiles(nombre), hallazgo_fotos(id, storage_path))",
       )
       .eq("servicio_id", s.id)
       .order("fecha")
@@ -98,9 +101,38 @@ async function Detalle({
     for (const f of firmadas ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl);
   }
 
-  const [solicitudes, facturas] = gestor
-    ? await Promise.all([candidatosVinculo(supabase, "solicitudes", s.cliente_id), candidatosVinculo(supabase, "facturas", s.cliente_id)])
-    : [[], []];
+  const [solicitudes, facturas, inspecciones] = gestor
+    ? await Promise.all([
+        candidatosVinculo(supabase, "solicitudes", s.cliente_id),
+        candidatosVinculo(supabase, "facturas", s.cliente_id),
+        candidatosVinculo(supabase, "inspecciones", s.cliente_id),
+      ])
+    : [[], [], []];
+
+  const inspeccionId: number | null = (s as any).inspeccion_id ?? null;
+  const [{ data: inspeccion }, { data: seccionesInspeccion }] = inspeccionId
+    ? await Promise.all([
+        supabase.from("inspecciones").select("id, numero, estado").eq("id", inspeccionId).maybeSingle(),
+        supabase
+          .from("inspeccion_areas")
+          .select("id, area_id, area_nombre, no_aplica, orden, inspeccion_items(id, item, resultado, observaciones, orden)")
+          .eq("inspeccion_id", inspeccionId)
+          .order("orden"),
+      ])
+    : [{ data: null }, { data: null }];
+
+  const puntosNo = ((seccionesInspeccion ?? []) as any[]).flatMap((sec) =>
+    sec.no_aplica
+      ? []
+      : ((sec.inspeccion_items ?? []) as any[])
+          .filter((i) => i.resultado === "no")
+          .sort((a, b) => a.orden - b.orden)
+          .map((i) => ({ ...i, seccion: sec.area_nombre as string, areaId: (sec.area_id ?? null) as number | null })),
+  );
+  const itemsConHallazgo = new Set<number>(
+    ((visitas ?? []) as any[]).flatMap((v) => (v.hallazgos ?? []).map((h: any) => h.inspeccion_item_id).filter(Boolean)),
+  );
+  const visitasDelServicio = ((visitas ?? []) as any[]).map((v) => ({ id: v.id as number, etiqueta: `${fechaCorta(v.fecha)} · ${TURNOS[v.turno]}` }));
 
   const { data: autorizacion } =
     s.condicion === "sin_documento"
@@ -181,9 +213,14 @@ async function Detalle({
       <Card titulo="Asociar a">
         <div className="flex flex-col gap-3 text-sm">
           <p className="text-muted-foreground">
-            Opcional: vincula el servicio a una solicitud o factura del mismo cliente. No cambia el estado de ninguno.
+            Opcional: vincula el servicio a una solicitud, factura o inspección del mismo cliente. No cambia el estado de ninguno.
           </p>
           <div className="flex flex-wrap gap-4">
+            {inspeccionId && (
+              <Link href={`/checklist/${inspeccionId}`} className="text-primary hover:underline">
+                Inspección {inspeccion?.numero ?? `#${inspeccionId}`}
+              </Link>
+            )}
             {(s as any).solicitud_id && (
               <Link href={`/solicitudes/${(s as any).solicitud_id}`} className="text-primary hover:underline">
                 Solicitud #{(s as any).solicitud_id}
@@ -194,11 +231,14 @@ async function Detalle({
                 Factura {(s.facturas as any)?.numero ?? `#${s.factura_id}`}
               </Link>
             )}
-            {!(s as any).solicitud_id && !s.factura_id && <span className="text-muted-foreground">Sin vínculos.</span>}
+            {!(s as any).solicitud_id && !s.factura_id && !inspeccionId && (
+              <span className="text-muted-foreground">Sin vínculos.</span>
+            )}
           </div>
           {gestor && (
-            <form action={asociarServicio} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <form action={asociarServicio} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
               <input type="hidden" name="servicio_id" value={s.id} />
+              <SelectorVinculo nombre="inspeccion_id" opciones={inspecciones} valor={inspeccionId} className={campo} />
               <SelectorVinculo nombre="solicitud_id" opciones={solicitudes} valor={(s as any).solicitud_id ?? null} className={campo} />
               <SelectorVinculo nombre="factura_id" opciones={facturas} valor={s.factura_id ?? null} className={campo} />
               <button className={botonSec}>Guardar vínculos</button>
@@ -206,6 +246,55 @@ async function Detalle({
           )}
         </div>
       </Card>
+
+      {inspeccionId && (
+        <Card titulo="Puntos «No» de la inspección">
+          <div className="flex flex-col gap-3 text-sm">
+            {puntosNo.map((p: any) => {
+              const registrado = itemsConHallazgo.has(p.id);
+              return (
+                <div key={p.id} className="flex flex-col gap-2 rounded border p-3">
+                  <div>
+                    <p className="font-medium">
+                      {p.seccion} · {p.item}
+                    </p>
+                    {p.observaciones && <p className="text-muted-foreground">{p.observaciones}</p>}
+                  </div>
+                  {registrado ? (
+                    <span className="text-xs text-success">Ya registrado como hallazgo.</span>
+                  ) : editable && visitasDelServicio.length ? (
+                    <form action={registrarHallazgoDesdeInspeccion} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                      <input type="hidden" name="servicio_id" value={s.id} />
+                      <input type="hidden" name="inspeccion_item_id" value={p.id} />
+                      <select name="visita_id" required className={campo} aria-label="Visita">
+                        {visitasDelServicio.map((v) => (
+                          <option key={v.id} value={v.id}>{v.etiqueta}</option>
+                        ))}
+                      </select>
+                      {p.areaId ? (
+                        <span className="self-center text-xs text-muted-foreground">Área: {p.seccion}</span>
+                      ) : (
+                        <select name="area_id" required className={campo} aria-label="Área observada">
+                          <option value="">Elige el área</option>
+                          {areas?.map((a: any) => (
+                            <option key={a.id} value={a.id}>{a.nombre}</option>
+                          ))}
+                        </select>
+                      )}
+                      <button className={botonSec}>Registrar como hallazgo</button>
+                    </form>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {editable ? "Agrega una visita para registrarlo como hallazgo." : "Sin hallazgo registrado."}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+            {!puntosNo.length && <p className="text-muted-foreground">La inspección no tiene puntos en «No».</p>}
+          </div>
+        </Card>
+      )}
 
       {/* Información general */}
       <Card titulo="Información general">
@@ -396,6 +485,29 @@ async function Detalle({
                     </div>
                   )}
                   {editable && <SubirFotos servicioId={s.id} hallazgoId={h.id} />}
+
+                  {editable || gestor ? (
+                    <form action={guardarPlanHallazgo} className="grid gap-2 rounded bg-muted p-3 sm:grid-cols-2">
+                      <input type="hidden" name="hallazgo_id" value={h.id} />
+                      <p className="text-xs font-medium sm:col-span-2">Plan de acción</p>
+                      <select name="plan_estado" defaultValue={h.plan_estado ?? ""} className={campo} aria-label="Estado del plan de acción">
+                        <option value="">Estado</option>
+                        {Object.entries(PLAN_ESTADOS).map(([valor, texto]) => (
+                          <option key={valor} value={valor}>{texto}</option>
+                        ))}
+                      </select>
+                      <input type="date" name="plan_fecha" defaultValue={h.plan_fecha ?? ""} className={campo} aria-label="Fecha del plan de acción" />
+                      <input name="plan_responsable" defaultValue={h.plan_responsable ?? ""} placeholder="Responsable" className={campo} />
+                      <input name="plan_observaciones" defaultValue={h.plan_observaciones ?? ""} placeholder="Observaciones" className={campo} />
+                      <button className={`${botonSec} sm:self-start`}>Guardar plan</button>
+                    </form>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Plan de acción: {textoPlan(h)}
+                      {h.plan_responsable ? ` · Responsable: ${h.plan_responsable}` : ""}
+                      {h.plan_observaciones ? ` · ${h.plan_observaciones}` : ""}
+                    </p>
+                  )}
                 </div>
               ))}
               {!v.hallazgos?.length && <p className="text-muted-foreground">Sin hallazgos registrados.</p>}
@@ -416,6 +528,15 @@ async function Detalle({
                   <textarea name="hallazgo" required rows={2} placeholder="Hallazgo detectado *" className={`${campo} sm:col-span-2`} />
                   <textarea name="recomendacion" rows={2} placeholder="Recomendación técnica inmediata" className={`${campo} sm:col-span-2`} />
                   <input name="receptor_nombre" defaultValue={s.receptor_nombre ?? ""} placeholder="Personal receptor" className={campo} />
+                  <select name="plan_estado" defaultValue="" className={campo} aria-label="Estado del plan de acción">
+                    <option value="">Plan de acción: estado</option>
+                    {Object.entries(PLAN_ESTADOS).map(([valor, texto]) => (
+                      <option key={valor} value={valor}>{texto}</option>
+                    ))}
+                  </select>
+                  <input type="date" name="plan_fecha" className={campo} aria-label="Fecha del plan de acción" />
+                  <input name="plan_responsable" placeholder="Plan de acción: responsable" className={campo} />
+                  <input name="plan_observaciones" placeholder="Plan de acción: observaciones" className={campo} />
                   <button className={`${botonSec} sm:self-start`}>+ Hallazgo</button>
                 </form>
               )}

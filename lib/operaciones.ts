@@ -6,7 +6,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export const SECCIONES_OP = [
   { id: "solicitudes", titulo: "Solicitudes recibidas" },
-  { id: "evaluaciones", titulo: "Evaluaciones realizadas" },
+  { id: "inspecciones", titulo: "Inspecciones realizadas" },
   { id: "servicios", titulo: "Visitas de servicio" },
   { id: "facturacion", titulo: "Facturación" },
 ] as const;
@@ -106,15 +106,15 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
     return orden(q, "created_at");
   }
 
-  if (seccion === "evaluaciones") {
+  if (seccion === "inspecciones") {
     let q: any = supabase
-      .from("evaluaciones")
-      .select("id, fecha, completada, solicitud_id, cliente_id, perfiles(nombre), clientes(nombre), sedes(nombre)", opciones);
+      .from("inspecciones")
+      .select("id, numero, fecha_hora, estado, team_leader_nombre, solicitud_id, cliente_id, clientes(nombre), sedes(nombre)", opciones);
     if (f.cliente) q = q.eq("cliente_id", f.cliente);
     q = filtroTipo(q, f, "cliente_id");
-    if (f.desde) q = q.gte("fecha", f.desde);
-    if (f.hasta) q = q.lte("fecha", f.hasta);
-    return orden(q, "fecha");
+    if (f.desde) q = q.gte("fecha_hora", inicioDia(f.desde));
+    if (f.hasta) q = q.lte("fecha_hora", finDia(f.hasta));
+    return orden(q, "fecha_hora");
   }
 
   if (seccion === "servicios") {
@@ -201,7 +201,7 @@ export async function cargarOperaciones(
 
   const [sol, eva, ser, fac, facturado] = await Promise.all([
     pedir("solicitudes"),
-    pedir("evaluaciones"),
+    pedir("inspecciones"),
     pedir("servicios"),
     esAdmin ? pedir("facturacion") : Promise.resolve({ crudas: [] as any[], total: 0 }),
     esAdmin ? totalFacturado(supabase, f) : Promise.resolve(0),
@@ -223,15 +223,15 @@ export async function cargarOperaciones(
         cobro: "",
       })),
     },
-    evaluaciones: {
+    inspecciones: {
       total: eva.total,
       filas: eva.crudas.map((e) => ({
-        fecha: fechaCorta(e.fecha),
-        referencia: `Evaluación #${e.id}`,
+        fecha: fechaCorta(e.fecha_hora),
+        referencia: e.numero ?? `Inspección #${e.id}`,
         cliente: e.clientes?.nombre ?? "",
         sede: e.sedes?.nombre ?? "",
-        detalle: `Team líder: ${e.perfiles?.nombre ?? "—"}`,
-        estado: e.completada ? "Completada" : "En curso",
+        detalle: `Team líder: ${e.team_leader_nombre ?? "—"}`,
+        estado: e.estado === "finalizada" ? "Finalizada" : "Borrador",
         monto: null,
         condicion: "",
         cobro: "",

@@ -28,7 +28,7 @@ async function Contenido() {
   const conteo = (tabla: string, filtro: (q: any) => any) =>
     filtro(supabase.from(tabla).select("id", { count: "exact", head: true })).then((r: any) => (r.count ?? 0) as number);
 
-  const [recientes, pendientes, cotizacionesEnviadas, evaluacionesAbiertas, facturasPorCobrar, serviciosEnCurso, visitas] =
+  const [recientes, pendientes, cotizacionesEnviadas, inspeccionesAbiertas, facturasPorCobrar, serviciosEnCurso, visitas] =
     await Promise.all([
       supabase
         .from("solicitudes")
@@ -37,7 +37,7 @@ async function Contenido() {
         .limit(5),
       conteo("solicitudes", (q) => q.eq("estado", "pendiente")),
       conteo("cotizaciones", (q) => q.eq("estado", "enviada")),
-      esEmpleado ? conteo("evaluaciones", (q) => q.eq("completada", false)) : Promise.resolve(0),
+      esEmpleado ? conteo("inspecciones", (q) => q.eq("estado", "borrador")) : Promise.resolve(0),
       esAdmin ? conteo("facturas", (q) => q.eq("estado", "emitida")) : Promise.resolve(0),
       esEmpleado ? conteo("servicios", (q) => q.eq("estado", "en_curso")) : Promise.resolve(0),
       esEmpleado
@@ -61,7 +61,7 @@ async function Contenido() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <SmallBox valor={pendientes} titulo="Solicitudes pendientes" icono={ClipboardList} color="warning" href="/solicitudes" />
         {esEmpleado && (
-          <SmallBox valor={evaluacionesAbiertas} titulo="Evaluaciones sin finalizar" icono={ClipboardCheck} color="info" href="/evaluaciones" />
+          <SmallBox valor={inspeccionesAbiertas} titulo="Inspecciones en borrador" icono={ClipboardCheck} color="info" href="/checklist" />
         )}
         {(esAdmin || esCliente) && (
           <SmallBox

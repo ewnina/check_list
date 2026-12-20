@@ -5,7 +5,7 @@ El script que la crea es `esquema_fumigacion.sql`.
 
 ## Procesos independientes (`migracion_independiente.sql`)
 
-Evaluación, cotización, factura y servicio **no dependen unos de otros**. Cada documento lleva su propio `cliente_id` (obligatorio) y `sede_id` (opcional); `solicitud_id`, `evaluacion_id`, `cotizacion_id`, `factura_id` y `contrato_id` son vínculos **opcionales** que se asocian a mano y deben ser del mismo cliente (lo validan triggers). Ningún proceso cambia el estado de otro: `solicitudes.estado` ya no avanza solo, y `facturada` y `en_servicio` quedan sin uso. La condición de un servicio nueva es `independiente`; `factura`, `contrato` y `sin_documento` se conservan para los datos existentes y los contratos. La tabla de abajo lista las tablas por proceso, no un orden obligatorio.
+Inspección, cotización, factura y servicio **no dependen unos de otros**. Cada documento lleva su propio `cliente_id` (obligatorio) y `sede_id` (opcional); `solicitud_id`, `inspeccion_id`, `cotizacion_id`, `factura_id` y `contrato_id` son vínculos **opcionales** que se asocian a mano y deben ser del mismo cliente (lo validan triggers). Ningún proceso cambia el estado de otro: `solicitudes.estado` ya no avanza solo, y `facturada` y `en_servicio` quedan sin uso. La condición de un servicio nueva es `independiente`; `factura`, `contrato` y `sin_documento` se conservan para los datos existentes y los contratos. La tabla de abajo lista las tablas por proceso, no un orden obligatorio.
 
 ## Tablas por proceso
 
@@ -14,7 +14,7 @@ Evaluación, cotización, factura y servicio **no dependen unos de otros**. Cada
 | Catálogos | `tipos_area`, `checklist_items` |
 | Clientes y usuarios | `clientes`, `sedes`, `areas`, `perfiles` |
 | 1. Solicitud | `solicitudes` |
-| 2. Evaluación | `evaluaciones`, `evaluacion_respuestas` |
+| 2. Inspección | `inspecciones`, `inspeccion_areas`, `inspeccion_items`, `inspeccion_item_fotos` |
 | 2b. Cotización | `cotizaciones`, `cotizacion_lineas` (`migracion_cotizaciones.sql`) |
 | Contratos | `contratos`, `servicio_autorizaciones`, `factura_excepciones` (`migracion_contratos.sql`) |
 | 3. Factura | `facturas`, `factura_lineas` |
@@ -37,12 +37,11 @@ erDiagram
     sedes ||--o{ solicitudes : "en sede"
     perfiles ||--o{ solicitudes : "solicitado_por"
 
-    solicitudes ||--o{ evaluaciones : tiene
-    perfiles ||--o{ evaluaciones : "team_lider"
-    evaluaciones ||--o{ evaluacion_respuestas : registra
-    areas ||--o{ evaluacion_respuestas : evalua
-    checklist_items ||--o{ evaluacion_respuestas : responde
 
+    solicitudes ||--o{ inspecciones : "asocia (opcional)"
+    inspecciones ||--o{ inspeccion_areas : secciones
+    inspeccion_areas ||--o{ inspeccion_items : items
+    inspecciones ||--o{ servicios : "origen (opcional)"
     solicitudes ||--o{ facturas : genera
     facturas ||--o{ factura_lineas : detalla
     areas ||--o{ factura_lineas : "area facturada"
@@ -222,39 +221,15 @@ Catálogo de productos aplicados (`migracion_productos.sql`). RLS: select para a
 
 ---
 
-## 2. Evaluación
+## 2. Inspección (unifica check list y evaluación)
 
-### `evaluaciones`
-Encabezado del checklist (Lugar, Team Líder, Fecha, Hora).
+La evaluación se eliminó (`migracion_inspeccion_unificada.sql`, que borra `evaluaciones` y `evaluacion_respuestas`): la **inspección** (`/checklist`, tablas `inspecciones`, `inspeccion_areas`, `inspeccion_items`, `inspeccion_item_fotos`, ver «Check list de inspección» abajo) es el único proceso de diagnóstico. Novedades de esta migración:
 
-| Columna | Tipo | Nulo | Default | Notas |
-|---|---|---|---|---|
-| `id` | bigint | no | identity | PK |
-| `solicitud_id` | bigint | sí | | FK → `solicitudes.id` (on delete cascade); vínculo opcional |
-| `cliente_id` | bigint | no | | FK → `clientes.id`; completado desde la solicitud si falta (`migracion_independiente.sql`) |
-| `sede_id` | bigint | sí | | FK → `sedes.id`; debe ser del cliente |
-| `team_lider_id` | uuid | sí | | FK → `perfiles.id` |
-| `fecha` | date | no | `current_date` | |
-| `hora` | time | sí | | |
-| `observaciones_generales` | text | sí | | |
-| `completada` | boolean | sí | `false` | Al finalizar queda completada; ya no cambia el estado de la solicitud |
-
-### `evaluacion_respuestas`
-Una fila por cada ítem del checklist en cada área.
-
-| Columna | Tipo | Nulo | Notas |
-|---|---|---|---|
-| `id` | bigint | no | PK identity |
-| `evaluacion_id` | bigint | no | FK → `evaluaciones.id` (on delete cascade) |
-| `area_id` | bigint | no | FK → `areas.id` |
-| `item_id` | bigint | no | FK → `checklist_items.id` |
-| `ok` | boolean | sí | `true` = Ok · `false` = No · `null` = N/A |
-| `observaciones` | text | sí | |
-| `foto_url` | text | sí | |
-
-**Restricción única:** (`evaluacion_id`, `area_id`, `item_id`). Se guarda con `upsert`.
-
----
+- `inspecciones.solicitud_id`: vínculo opcional a una solicitud del mismo cliente (se desvincula si cambia el cliente).
+- `inspeccion_areas.area_id`: área real de la sede (`areas.id`, misma sede y mismo `tipo_area_id` que la sección); opcional. Permite convertir un ítem «No» en hallazgo del servicio.
+- `servicios.inspeccion_id`: inspección de la que nació el servicio (botón «Crear servicio» en una inspección finalizada con ítems «No»).
+- `cotizaciones.inspeccion_id` reemplaza a `cotizaciones.evaluacion_id`.
+- `hallazgos.inspeccion_item_id` (ítem «No» de origen) y el plan de acción: `plan_estado` (`pendiente`, `en_proceso`, `cumplido`), `plan_fecha`, `plan_responsable`, `plan_observaciones`.
 
 ## 3. Factura
 
@@ -296,15 +271,15 @@ Una fila por cada ítem del checklist en cada área.
 
 ## 2b. Cotización
 
-Estados propios: `borrador` → `enviada` → `aprobada` / `rechazada` (o `anulada`). Es independiente de la evaluación y de la factura; se puede asociar a una solicitud o evaluación de forma opcional.
+Estados propios: `borrador` → `enviada` → `aprobada` / `rechazada` (o `anulada`). Es independiente de la inspección y de la factura; se puede asociar a una solicitud o inspección de forma opcional.
 
 ### `cotizaciones`
 | Columna | Tipo | Nulo | Default | Notas |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
 | `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; vínculo opcional |
-| `evaluacion_id` | bigint | sí | | FK → `evaluaciones.id` (on delete set null); vínculo opcional |
-| `cliente_id` | bigint | no | | FK → `clientes.id`; completado desde la solicitud o evaluación si falta |
+| `inspeccion_id` | bigint | sí | | FK → `inspecciones.id` (on delete set null); vínculo opcional |
+| `cliente_id` | bigint | no | | FK → `clientes.id`; completado desde la solicitud o inspección si falta |
 | `sede_id` | bigint | sí | | FK → `sedes.id`; debe ser del cliente |
 | `numero` | text | sí | `siguiente_numero_cotizacion()` | Único; `CT-0000001` |
 | `fecha` | date | no | `current_date` | |
@@ -544,7 +519,7 @@ PK (`actividad_id`, `perfil_id`); FK → `actividades.id` (on delete cascade) y 
 | `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
 | `servicio_de_contrato(p_contrato, p_sede, p_periodo)` | `bigint` | Solo admin y supervisor. Devuelve o crea el servicio `contrato` de un mes y sede; valida contrato activo, vigencia y sede del cliente; falla si el servicio del mes ya está terminado (`migracion_contratos_fase2.sql`) |
 | `iniciar_servicio_autorizado(p_solicitud, p_motivo)` | `bigint` | Solo admin y supervisor. En una transacción crea el servicio `sin_documento` de una solicitud evaluada, registra la autorización y pasa la solicitud a `en_servicio` (`migracion_contratos_rls.sql`) |
-| `completar_origen_evaluacion()` / `completar_origen_cotizacion()` | trigger function | Completan `cliente_id` y `sede_id` desde la solicitud o evaluación asociada y rechazan vínculos de otro cliente o una sede ajena (`migracion_independiente.sql`) |
+| `completar_origen_cotizacion()` | trigger function | Completa `cliente_id` y `sede_id` desde la solicitud o inspección asociada y rechazan vínculos de otro cliente o una sede ajena (`migracion_independiente.sql`) |
 | `completar_cliente_factura()` / `completar_cliente_servicio()` | trigger function | Completan `cliente_id` (y `sede_id` en la factura) si faltan y rechazan que no coincida con la solicitud, la cotización, el contrato o la factura. El servicio ya no hereda la solicitud de su factura |
 | `validar_solicitud_contrato()` | trigger function | El contrato de una solicitud debe ser del mismo cliente |
 | `liberar_visitas_factura()` | trigger function | Al anular una factura, pone `factura_id = null` en sus visitas |
@@ -574,7 +549,6 @@ RLS está activo en **todas** las tablas.
 | `sedes` | select | `cliente_id = mi_cliente()` |
 | `areas` | select | Áreas de sus sedes |
 | `solicitudes` | select, **insert** | `cliente_id = mi_cliente()` |
-| `evaluaciones` | select | `cliente_id = mi_cliente()` |
 | `facturas` | select | `cliente_id = mi_cliente()` y `estado <> 'borrador'` |
 | `cotizaciones` | select | `cliente_id = mi_cliente()` y `estado <> 'borrador'`; responde con `responder_cotizacion()` (no tiene update directo) |
 | `cotizacion_lineas` | select | En cadena: solo si puede ver la cotización |
@@ -584,7 +558,7 @@ RLS está activo en **todas** las tablas.
 
 `programaciones`, `actividades` y `actividad_personal`: los empleados leen; solo `es_gestor()` (admin y supervisor) escribe; los clientes no tienen acceso. `servicio_visitas` conserva sus políticas: las columnas nuevas (`equipo`, `programacion_id`, horas) son legibles por un cliente solo para visitas de su empresa; la pantalla del cliente no las muestra.
 
-`evaluacion_respuestas` y `servicio_personal`: select en cadena, solo si puede ver el registro padre (`migracion_servicio_rls.sql`).
+`servicio_personal`: select en cadena, solo si puede ver el servicio (`migracion_servicio_rls.sql`).
 
 Cada usuario puede actualizar su propia fila de `perfiles` (`migracion_perfil_propio.sql`); el trigger `trg_proteger_cambio_rol` le impide cambiar su rol o empresa. Un cliente solo ve su propio `perfiles`; para los nombres del personal de un servicio usa la función `nombres_servicio(p_servicio)` (`migracion_resumen.sql`).
 

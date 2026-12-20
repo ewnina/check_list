@@ -62,7 +62,7 @@ export async function cargarReporte(supabase: Supabase, servicioId: number) {
   const { data: s } = await supabase
     .from("servicios")
     .select(
-      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, resumen_enviado_at, sedes(nombre, direccion), solicitud_id, clientes(nombre, email)",
+      "id, estado, frecuencia, receptor_nombre, receptor_firma_url, resumen_enviado_at, sedes(nombre, direccion), solicitud_id, clientes(nombre, email, direccion)",
     )
     .eq("id", servicioId)
     .single();
@@ -73,7 +73,7 @@ export async function cargarReporte(supabase: Supabase, servicioId: number) {
     supabase
       .from("servicio_visitas")
       .select(
-        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, supervisor_id, areas(nombre), hallazgo_fotos(id, storage_path))",
+        "id, fecha, turno, aplicaciones(id, producto, ingrediente_activo, dosis, plaga_objetivo, metodo, areas(nombre)), hallazgos(id, hallazgo, recomendacion, receptor_nombre, supervisor_id, plan_estado, plan_fecha, plan_responsable, plan_observaciones, areas(nombre), hallazgo_fotos(id, storage_path))",
       )
       .eq("servicio_id", s.id)
       .eq("estado", "realizada")

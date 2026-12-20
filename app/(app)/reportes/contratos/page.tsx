@@ -5,11 +5,11 @@ import { EMPLEADOS, requireRol } from "@/lib/auth";
 import {
   SECCIONES_CUMPLIMIENTO,
   cargarResumen,
-  consultaEvaluaciones,
+  consultaInspecciones,
   consultaVisitas,
-  normalizarEvaluacion,
+  normalizarInspeccion,
   normalizarVisita,
-  type FilaEvaluacion,
+  type FilaInspeccion,
   type FilaResumen,
   type FilaVisitaDetalle,
   type SeccionCumplimiento,
@@ -58,17 +58,17 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const f = await prepararFiltros(supabase, { cliente, desde: b.desde, hasta: b.hasta }, tipo, null);
   const filas = rangoFilas(b);
 
-  const [resumen, evaluacionesCuenta, visitasCuenta, { data: clientes }] = await Promise.all([
+  const [resumen, inspeccionesCuenta, visitasCuenta, { data: clientes }] = await Promise.all([
     cargarResumen(supabase, f, esAdmin),
-    consultaEvaluaciones(supabase, f, true),
+    consultaInspecciones(supabase, f, true),
     consultaVisitas(supabase, f, true),
     supabase.from("clientes").select("id, nombre").order("nombre"),
   ]);
-  const cuenta = { resumen: resumen.length, evaluaciones: evaluacionesCuenta.count ?? 0, visitas: visitasCuenta.count ?? 0 };
+  const cuenta = { resumen: resumen.length, inspecciones: inspeccionesCuenta.count ?? 0, visitas: visitasCuenta.count ?? 0 };
 
   const detalle =
-    seccion === "evaluaciones"
-      ? await consultaEvaluaciones(supabase, f).range(filas.desde, filas.hasta)
+    seccion === "inspecciones"
+      ? await consultaInspecciones(supabase, f).range(filas.desde, filas.hasta)
       : seccion === "visitas"
         ? await consultaVisitas(supabase, f).range(filas.desde, filas.hasta)
         : null;
@@ -103,7 +103,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
               r.cumplimiento >= 90 ? "bg-success text-success-foreground" : r.cumplimiento >= 70 ? "bg-warning text-warning-foreground" : "bg-danger text-danger-foreground",
             ),
     },
-    { titulo: "Evaluaciones", desde: "md", celda: (r) => r.evaluaciones },
+    { titulo: "Inspecciones", desde: "md", celda: (r) => r.inspecciones },
     { titulo: "Hallazgos", desde: "md", celda: (r) => r.hallazgos },
     { titulo: "Sin documentar", desde: "lg", celda: (r) => r.sinDocumentar },
     { titulo: "Por facturar", desde: "lg", celda: (r) => r.porFacturar },
@@ -120,14 +120,11 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       : []),
   ];
 
-  const columnasEvaluaciones: Columna<FilaEvaluacion>[] = [
+  const columnasInspecciones: Columna<FilaInspeccion>[] = [
     { titulo: "Fecha", clase: "whitespace-nowrap", celda: (e) => e.fecha },
+    { titulo: "Inspección", clase: "whitespace-nowrap font-medium", celda: (e) => e.numero },
     { titulo: "Cliente / Sede", celda: (e) => clienteSede(e.cliente, e.sede) },
     { titulo: "Team líder", desde: "md", celda: (e) => e.teamLider },
-    {
-      titulo: "Estado",
-      celda: (e) => etiqueta(e.completada ? "Completada" : "En curso", e.completada ? "bg-success text-success-foreground" : "bg-info text-info-foreground"),
-    },
     { titulo: "Ítems «No»", celda: (e) => e.itemsNo },
     { titulo: "Observaciones", desde: "lg", clase: "max-w-md", celda: (e) => <span className="line-clamp-3 text-xs">{e.observaciones || "—"}</span> },
     {
@@ -136,7 +133,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       derecha: true,
       celda: (e) => (
         <Acciones>
-          <AccionIcono href={`/evaluaciones/${e.id}`} titulo={`Ver evaluación #${e.id}`} icono={Eye} />
+          <AccionIcono href={`/checklist/${e.id}`} titulo={`Ver inspección ${e.numero}`} icono={Eye} />
         </Acciones>
       ),
     },
@@ -168,13 +165,13 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       programadas: t.programadas + r.programadas,
       realizadas: t.realizadas + r.realizadas,
       canceladas: t.canceladas + r.canceladas,
-      evaluaciones: t.evaluaciones + r.evaluaciones,
+      inspecciones: t.inspecciones + r.inspecciones,
       hallazgos: t.hallazgos + r.hallazgos,
       sinDocumentar: t.sinDocumentar + r.sinDocumentar,
       porFacturar: t.porFacturar + r.porFacturar,
       pendiente: t.pendiente + (r.pendiente ?? 0),
     }),
-    { programadas: 0, realizadas: 0, canceladas: 0, evaluaciones: 0, hallazgos: 0, sinDocumentar: 0, porFacturar: 0, pendiente: 0 },
+    { programadas: 0, realizadas: 0, canceladas: 0, inspecciones: 0, hallazgos: 0, sinDocumentar: 0, porFacturar: 0, pendiente: 0 },
   );
   const cumplimientoTotal = totales.programadas ? Math.round((totales.realizadas / totales.programadas) * 100) : null;
 
@@ -182,7 +179,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Cumplimiento por tipo de cliente"
-        subtitulo="Evaluaciones y visitas de servicio de clientes de contrato y eventuales en un rango de fechas."
+        subtitulo="Inspecciones y visitas de servicio de clientes de contrato y eventuales en un rango de fechas."
         migas={[{ texto: "Reportes", href: "/reportes" }, { texto: "Cumplimiento" }]}
         acciones={
           <div className="flex flex-wrap gap-2">
@@ -230,7 +227,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SmallBox valor={cuenta.resumen} titulo="Clientes en el resumen" icono={Handshake} color="primary" href={href(1, "resumen")} activo={seccion === "resumen"} />
-        <SmallBox valor={cuenta.evaluaciones} titulo="Evaluaciones" icono={ClipboardCheck} color="info" href={href(1, "evaluaciones")} activo={seccion === "evaluaciones"} />
+        <SmallBox valor={cuenta.inspecciones} titulo="Inspecciones" icono={ClipboardCheck} color="info" href={href(1, "inspecciones")} activo={seccion === "inspecciones"} />
         <SmallBox valor={cuenta.visitas} titulo="Visitas de servicio" icono={SprayCan} color="success" href={href(1, "visitas")} activo={seccion === "visitas"} />
       </div>
 
@@ -243,7 +240,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
             {!!resumen.length && (
               <p className="text-xs text-muted-foreground">
                 Totales: {totales.programadas} programadas · {totales.realizadas} realizadas · {totales.canceladas} canceladas
-                {cumplimientoTotal !== null ? ` · ${cumplimientoTotal} % de cumplimiento` : ""} · {totales.evaluaciones} evaluaciones · {totales.hallazgos} hallazgos ·{" "}
+                {cumplimientoTotal !== null ? ` · ${cumplimientoTotal} % de cumplimiento` : ""} · {totales.inspecciones} inspecciones · {totales.hallazgos} hallazgos ·{" "}
                 {totales.sinDocumentar} servicios sin documentar · {totales.porFacturar} visitas por facturar
                 {esAdmin ? ` · pendiente estimado ${moneda(totales.pendiente)} (sin ITBIS)` : ""}.
               </p>
@@ -255,12 +252,12 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
           </>
         )}
 
-        {seccion === "evaluaciones" && (
+        {seccion === "inspecciones" && (
           <TablaDatos
-            columnas={columnasEvaluaciones}
-            filas={((detalle?.data ?? []) as any[]).map(normalizarEvaluacion)}
+            columnas={columnasInspecciones}
+            filas={((detalle?.data ?? []) as any[]).map(normalizarInspeccion)}
             clave={(e) => e.id}
-            vacio={mensajeVacio("evaluaciones", b, conFiltros)}
+            vacio={mensajeVacio("inspecciones", b, conFiltros)}
             minAncho="40rem"
           />
         )}

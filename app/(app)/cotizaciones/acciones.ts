@@ -37,7 +37,7 @@ function leerDestino(formData: FormData) {
   return { clienteId, sedeId };
 }
 
-/** Crea una cotización independiente. Solicitud y evaluación son vínculos opcionales del mismo cliente. */
+/** Crea una cotización independiente. Solicitud e inspección son vínculos opcionales del mismo cliente. */
 export async function crearCotizacion(formData: FormData) {
   const { supabase } = await requireRol("admin");
   const ruta = "/cotizaciones/nueva";
@@ -54,43 +54,35 @@ export async function crearCotizacion(formData: FormData) {
   }
 
   const solicitudCruda = idOpcional(formData, "solicitud_id");
-  const evaluacionCruda = idOpcional(formData, "evaluacion_id");
+  const inspeccionCruda = idOpcional(formData, "inspeccion_id");
   const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, clienteId);
-  const evaluacionId = await validarVinculo(supabase, "evaluaciones", evaluacionCruda, clienteId);
+  const inspeccionId = await validarVinculo(supabase, "inspecciones", inspeccionCruda, clienteId);
   if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no es de este cliente.");
-  if (evaluacionCruda && !evaluacionId) rechazar(ruta, "La evaluación elegida no es de este cliente.");
+  if (inspeccionCruda && !inspeccionId) rechazar(ruta, "La inspección elegida no es de este cliente.");
 
   const { data: cotizacion, error } = await supabase
     .from("cotizaciones")
-    .insert({ cliente_id: clienteId, sede_id: sedeId, solicitud_id: solicitudId, evaluacion_id: evaluacionId })
+    .insert({ cliente_id: clienteId, sede_id: sedeId, solicitud_id: solicitudId, inspeccion_id: inspeccionId })
     .select("id")
     .single();
   if (error) fallo("crearCotizacion", error);
 
-  // Atajo: una línea por área evaluada, con precios en 0.
-  if (evaluacionId && formData.get("lineas_por_area")) {
-    const { data: respuestas, error: eResp } = await supabase
-      .from("evaluacion_respuestas")
-      .select("area_id, areas(nombre)")
-      .eq("evaluacion_id", evaluacionId);
-    if (eResp) fallo("crearCotizacion/respuestas", eResp);
+  // Atajo: una línea por sección de la inspección que aplica, con precios en 0.
+  if (inspeccionId && formData.get("lineas_por_area")) {
+    const { data: secciones, error: eSec } = await supabase
+      .from("inspeccion_areas")
+      .select("area_id, area_nombre, orden")
+      .eq("inspeccion_id", inspeccionId)
+      .eq("no_aplica", false)
+      .order("orden");
+    if (eSec) fallo("crearCotizacion/secciones", eSec);
 
-    const areas = new Map<number, string>();
-    for (const r of (respuestas ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
-
-    // Un área sin ninguna casilla marcada no deja respuestas: si no hay ninguna, se usan las áreas de la sede.
-    if (!areas.size && sedeId) {
-      const { data: deLaSede, error: eAreas } = await supabase.from("areas").select("id, nombre").eq("sede_id", sedeId).order("id");
-      if (eAreas) fallo("crearCotizacion/areasSede", eAreas);
-      for (const a of deLaSede ?? []) areas.set(a.id, a.nombre);
-    }
-
-    if (areas.size) {
+    if (secciones?.length) {
       const { error: e2 } = await supabase.from("cotizacion_lineas").insert(
-        [...areas].map(([area_id, nombre]) => ({
+        (secciones as any[]).map((a) => ({
           cotizacion_id: cotizacion.id,
-          area_id,
-          descripcion: `Servicio de control de plagas – ${nombre}`,
+          area_id: a.area_id ?? null,
+          descripcion: `Servicio de control de plagas – ${a.area_nombre}`,
           cantidad: 1,
           precio_unitario: 0,
         })),
@@ -104,7 +96,7 @@ export async function crearCotizacion(formData: FormData) {
   redirect(`/cotizaciones/${cotizacion.id}`);
 }
 
-/** Asocia (o quita) la solicitud y la evaluación de una cotización. Deben ser del mismo cliente. */
+/** Asocia (o quita) la solicitud y la inspección de una cotización. Deben ser del mismo cliente. */
 export async function asociarCotizacion(formData: FormData) {
   const { supabase } = await requireRol("admin");
   const cotizacionId = idDe(formData, "cotizacion_id");
@@ -118,15 +110,15 @@ export async function asociarCotizacion(formData: FormData) {
   if (!c) rechazar("/cotizaciones", "Cotización no encontrada.");
 
   const solicitudCruda = idOpcional(formData, "solicitud_id");
-  const evaluacionCruda = idOpcional(formData, "evaluacion_id");
+  const inspeccionCruda = idOpcional(formData, "inspeccion_id");
   const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, c.cliente_id);
-  const evaluacionId = await validarVinculo(supabase, "evaluaciones", evaluacionCruda, c.cliente_id);
+  const inspeccionId = await validarVinculo(supabase, "inspecciones", inspeccionCruda, c.cliente_id);
   if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no es del cliente de esta cotización.");
-  if (evaluacionCruda && !evaluacionId) rechazar(ruta, "La evaluación elegida no es del cliente de esta cotización.");
+  if (inspeccionCruda && !inspeccionId) rechazar(ruta, "La inspección elegida no es del cliente de esta cotización.");
 
   const { error } = await supabase
     .from("cotizaciones")
-    .update({ solicitud_id: solicitudId, evaluacion_id: evaluacionId })
+    .update({ solicitud_id: solicitudId, inspeccion_id: inspeccionId })
     .eq("id", cotizacionId);
   if (error) fallo("asociarCotizacion", error);
 

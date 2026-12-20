@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { AreaForm, ErrorInspeccion, ItemForm } from "@/lib/checklist";
+import type { AreaForm, AreaSede, ErrorInspeccion, ItemForm } from "@/lib/checklist";
 import { ItemRow } from "./item-row";
 
 export function AreaSection({
@@ -13,6 +13,8 @@ export function AreaSection({
   onAlternar,
   onCambioItem,
   onNoAplica,
+  opcionesArea,
+  onArea,
   soloLectura,
   errores,
   fotoUrls,
@@ -28,6 +30,9 @@ export function AreaSection({
   onAlternar: () => void;
   onCambioItem: (item: number, cambio: Partial<ItemForm>) => void;
   onNoAplica: (valor: boolean) => void;
+  /** Áreas de la sede de este tipo de sección. */
+  opcionesArea: AreaSede[];
+  onArea: (areaId: number | null) => void;
   soloLectura: boolean;
   errores: ErrorInspeccion[];
   fotoUrls: Record<string, string>;
@@ -39,6 +44,7 @@ export function AreaSection({
   const oks = area.items.filter((i) => i.resultado === "ok").length;
   const nos = area.items.filter((i) => i.resultado === "no").length;
   const tieneError = !area.no_aplica && errores.some((e) => e.area === indice);
+  const areaElegida = opcionesArea.find((a) => a.id === area.area_id);
 
   return (
     <section
@@ -95,6 +101,27 @@ export function AreaSection({
 
       {abierta && (
         <div id={`${id}-cuerpo`} className="border-t px-4">
+          {!area.no_aplica && (opcionesArea.length > 0 || areaElegida) && (
+            <label className="flex flex-col gap-1 py-3 text-sm font-medium">
+              Área de la sede
+              {soloLectura ? (
+                <span className="font-normal">{areaElegida?.nombre ?? "—"}</span>
+              ) : (
+                <select
+                  value={area.area_id ?? ""}
+                  onChange={(e) => onArea(e.target.value ? Number(e.target.value) : null)}
+                  className="h-11 w-full rounded border bg-card px-3 font-normal sm:max-w-sm"
+                >
+                  <option value="">Sin área específica</option>
+                  {opcionesArea.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+          )}
           <ul>
             {area.items.map((item, j) => (
               <ItemRow

@@ -10,16 +10,16 @@ import { crearCotizacion } from "../acciones";
 
 const campo = "border rounded px-3 py-2 bg-card w-full";
 
-type Params = { error?: string; solicitud?: string; evaluacion?: string };
+type Params = { error?: string; solicitud?: string; inspeccion?: string };
 
 async function Formulario({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
   const { supabase } = await requireRol("admin");
 
   const solicitudPrevia = enteroPositivo(uno(sp.solicitud));
-  const evaluacionPrevia = enteroPositivo(uno(sp.evaluacion));
+  const inspeccionPrevia = enteroPositivo(uno(sp.inspeccion));
 
-  const [{ data: clientes }, { data: solicitudes }, { data: evaluaciones }] = await Promise.all([
+  const [{ data: clientes }, { data: solicitudes }, { data: inspecciones }] = await Promise.all([
     supabase.from("clientes").select("id, nombre, sedes(id, nombre)").order("nombre"),
     supabase
       .from("solicitudes")
@@ -27,8 +27,8 @@ async function Formulario({ searchParams }: { searchParams: Promise<Params> }) {
       .order("id", { ascending: false })
       .limit(100),
     supabase
-      .from("evaluaciones")
-      .select("id, cliente_id, sede_id, fecha, completada, clientes(nombre), sedes(nombre)")
+      .from("inspecciones")
+      .select("id, numero, cliente_id, sede_id, fecha_hora, clientes(nombre), sedes(nombre)")
       .order("id", { ascending: false })
       .limit(100),
   ]);
@@ -37,18 +37,18 @@ async function Formulario({ searchParams }: { searchParams: Promise<Params> }) {
     return <p className="rounded border border-warning bg-warning/10 p-3 text-sm">No hay clientes registrados. Primero crea un cliente en Clientes y sedes.</p>;
   }
 
-  const evaluacion = evaluacionPrevia ? evaluaciones?.find((e: any) => e.id === evaluacionPrevia) : undefined;
+  const inspeccion = inspeccionPrevia ? inspecciones?.find((e: any) => e.id === inspeccionPrevia) : undefined;
   const solicitud = solicitudPrevia ? solicitudes?.find((s: any) => s.id === solicitudPrevia) : undefined;
-  const origen: { cliente_id: number; sede_id: number | null } | undefined = evaluacion ?? solicitud;
+  const origen: { cliente_id: number; sede_id: number | null } | undefined = inspeccion ?? solicitud;
   const destinoPrevio = origen ? `${origen.cliente_id}:${origen.sede_id ?? ""}` : "";
 
   const opcionesSolicitud = (solicitudes ?? []).map((s: any) => ({
     id: s.id,
     etiqueta: `#${s.id} · ${s.clientes?.nombre} — ${s.sedes?.nombre ?? "sin sede"} · ${String(s.descripcion ?? "").slice(0, 30)}`,
   }));
-  const opcionesEvaluacion = (evaluaciones ?? []).map((e: any) => ({
+  const opcionesInspeccion = (inspecciones ?? []).map((e: any) => ({
     id: e.id,
-    etiqueta: `Evaluación #${e.id} · ${e.clientes?.nombre} — ${e.sedes?.nombre ?? "sin sede"} · ${fechaCorta(e.fecha)}`,
+    etiqueta: `${e.numero ?? `Inspección #${e.id}`} · ${e.clientes?.nombre} — ${e.sedes?.nombre ?? "sin sede"} · ${fechaCorta(e.fecha_hora)}`,
   }));
 
   return (
@@ -78,13 +78,13 @@ async function Formulario({ searchParams }: { searchParams: Promise<Params> }) {
       </label>
 
       <label className="flex flex-col gap-1 text-sm">
-        Asociar a una evaluación (opcional; debe ser del mismo cliente)
-        <SelectorVinculo nombre="evaluacion_id" opciones={opcionesEvaluacion} valor={evaluacion?.id ?? null} className={campo} />
+        Asociar a una inspección (opcional; debe ser del mismo cliente)
+        <SelectorVinculo nombre="inspeccion_id" opciones={opcionesInspeccion} valor={inspeccion?.id ?? null} className={campo} />
       </label>
 
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="lineas_por_area" defaultChecked={!!evaluacion} />
-        Si hay evaluación, crear una línea por cada área evaluada (precios en 0)
+        <input type="checkbox" name="lineas_por_area" defaultChecked={!!inspeccion} />
+        Si hay inspección, crear una línea por cada sección que aplica (precios en 0)
       </label>
 
       <p className="text-sm text-muted-foreground">Las líneas y los precios se agregan en el detalle de la cotización.</p>

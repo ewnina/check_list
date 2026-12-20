@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireRol } from "@/lib/auth";
 import { ESTADOS_CONTRATO, estadoContrato, mesAnio } from "@/lib/contratos";
-import { EstadoBadge, EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
+import { EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
 import { uno, type Params } from "@/lib/listas";
 import { hoyISO } from "@/lib/agenda/servidor";
 import { FormularioContrato, valoresDeParams, type ValoresContrato } from "@/components/contratos/formulario-contrato";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
-import { abrirServicioMes, guardarContrato, nuevaEvaluacionContrato } from "../acciones";
+import { abrirServicioMes, guardarContrato } from "../acciones";
 
 const campo = "w-full rounded border bg-card px-3 py-2";
 
@@ -25,7 +25,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
   const { data: c } = await supabase.from("contratos").select("*, clientes(nombre)").eq("id", contratoId).maybeSingle();
   if (!c) notFound();
 
-  const [{ data: sedes }, { data: servicios }, { data: solicitudes }] = await Promise.all([
+  const [{ data: sedes }, { data: servicios }, { data: inspecciones }] = await Promise.all([
     supabase.from("sedes").select("id, nombre, cliente_id").eq("cliente_id", c.cliente_id).order("nombre"),
     supabase
       .from("servicios")
@@ -34,9 +34,9 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
       .order("periodo", { ascending: false })
       .limit(36),
     supabase
-      .from("solicitudes")
-      .select("id, estado, created_at, sedes(nombre)")
-      .eq("contrato_id", c.id)
+      .from("inspecciones")
+      .select("id, numero, estado, fecha_hora, sedes(nombre)")
+      .eq("cliente_id", c.cliente_id)
       .order("id", { ascending: false })
       .limit(20),
   ]);
@@ -91,30 +91,21 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card titulo="Nueva evaluación">
+        <Card titulo="Nueva inspección">
           {vigente ? (
-            <form action={nuevaEvaluacionContrato} className="flex flex-col gap-3 text-sm">
-              <input type="hidden" name="contrato_id" value={c.id} />
+            <div className="flex flex-col gap-3 text-sm">
               <p className="text-muted-foreground">
-                Crea una solicitud de este contrato y abre su checklist. No lleva cotización ni factura.
+                Abre el check list de inspección con el cliente{sedeFija ? " y la sede" : ""} de este contrato. No lleva cotización ni factura.
               </p>
-              {!sedeFija && (
-                <label className="flex flex-col gap-1">
-                  Sede a evaluar
-                  <select name="sede_id" required className={campo} defaultValue="">
-                    <option value="">— Elige la sede —</option>
-                    {sedes?.map((s: any) => (
-                      <option key={s.id} value={s.id}>{s.nombre}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
               <div>
-                <button className="cursor-pointer rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">
-                  Nueva evaluación
-                </button>
+                <Link
+                  href={`/checklist/nuevo?cliente=${c.cliente_id}${sedeFija ? `&sede=${sedeFija}` : ""}`}
+                  className="inline-block cursor-pointer rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90"
+                >
+                  Nueva inspección
+                </Link>
               </div>
-            </form>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">El contrato no está vigente.</p>
           )}
@@ -174,18 +165,18 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
           )}
         </Card>
 
-        <Card titulo="Evaluaciones del contrato">
-          {!solicitudes?.length ? (
-            <p className="text-sm text-muted-foreground">Todavía no hay evaluaciones de este contrato.</p>
+        <Card titulo="Inspecciones del cliente">
+          {!inspecciones?.length ? (
+            <p className="text-sm text-muted-foreground">Todavía no hay inspecciones de este cliente.</p>
           ) : (
             <ul className="flex flex-col gap-2 text-sm">
-              {solicitudes.map((s: any) => (
-                <li key={s.id}>
-                  <Link href={`/solicitudes/${s.id}`} className="flex items-center justify-between gap-2 rounded border p-2 hover:bg-accent">
+              {inspecciones.map((i: any) => (
+                <li key={i.id}>
+                  <Link href={`/checklist/${i.id}`} className="flex items-center justify-between gap-2 rounded border p-2 hover:bg-accent">
                     <span>
-                      Solicitud #{s.id} · {fechaCorta(s.created_at)} · {s.sedes?.nombre ?? "Sin sede"}
+                      {i.numero ?? `#${i.id}`} · {fechaCorta(i.fecha_hora)} · {i.sedes?.nombre ?? "Sin sede"}
                     </span>
-                    <EstadoBadge estado={s.estado} />
+                    <span>{i.estado === "finalizada" ? "Finalizada" : "Borrador"}</span>
                   </Link>
                 </li>
               ))}

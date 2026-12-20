@@ -1,10 +1,10 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { fechaCorta } from "@/lib/fumi";
+import { textoPlan } from "@/lib/plan-accion";
 import { EMPRESA } from "./empresa";
 
 const GRIS = "#6c757d";
 const BORDE = "#b8bec4";
-const TURNOS: Record<string, string> = { dia: "Día", noche: "Noche" };
 
 const e = StyleSheet.create({
   pagina: { padding: 28, fontSize: 8.5, fontFamily: "Helvetica", color: "#212529" },
@@ -19,21 +19,19 @@ const e = StyleSheet.create({
   fila: { flexDirection: "row", borderLeftWidth: 1, borderBottomWidth: 1, borderColor: BORDE },
   cab: { backgroundColor: "#eef1f5", fontFamily: "Helvetica-Bold" },
   celda: { padding: 3, borderRightWidth: 1, borderColor: BORDE },
-  foto: { width: 52, height: 52, margin: 1, objectFit: "cover" },
+  galeria: { width: 110, height: 110, margin: 2, objectFit: "cover" },
   firma: { height: 50, alignSelf: "flex-start", marginTop: 4, borderWidth: 1, borderColor: BORDE },
   pie: { position: "absolute", bottom: 14, left: 28, right: 28, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: GRIS },
 });
 
 const COLS = [
   { t: "No.", w: "4%" },
-  { t: "Área observada", w: "10%" },
-  { t: "Fecha servicio", w: "8%" },
-  { t: "Turno", w: "6%" },
-  { t: "Hallazgos detectados durante el servicio técnico", w: "20%" },
-  { t: "Evidencia (imágenes)", w: "20%" },
-  { t: "Recomendaciones técnicas inmediatas", w: "16%" },
-  { t: "Supervisor técnico", w: "8%" },
-  { t: "Personal receptor del servicio", w: "8%" },
+  { t: "Área observada", w: "14%" },
+  { t: "Hallazgos detectados durante visita técnica", w: "28%" },
+  { t: "Recomendaciones técnicas inmediatas", w: "22%" },
+  { t: "Status plan de acción - Fecha", w: "12%" },
+  { t: "Responsable", w: "10%" },
+  { t: "Observaciones", w: "10%" },
 ];
 
 export type DatosReporte = {
@@ -55,7 +53,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 
 export function ReportePDF({ datos, logo }: { datos: DatosReporte; logo: Buffer | null }) {
   const { s, personal, visitas, nombres, imagenes } = datos;
-  const sol = { id: (s as any).solicitud_id, clientes: (s as any).clientes };
+  const cliente = (s as any).clientes;
   const sede = s.sedes;
 
   const personas = (funcion: string) =>
@@ -64,8 +62,14 @@ export function ReportePDF({ datos, logo }: { datos: DatosReporte; logo: Buffer 
       .map((p) => nombres.get(p.perfil_id) ?? "—")
       .join(", ") || "—";
 
-  const filas = visitas.flatMap((v) => (v.hallazgos ?? []).map((h: any) => ({ v, h })));
   const aplicaciones = visitas.flatMap((v) => (v.aplicaciones ?? []).map((a: any) => ({ v, a })));
+  const fotosPorVisita = visitas
+    .map((v, n) => ({
+      v,
+      n,
+      fotos: (v.hallazgos ?? []).flatMap((h: any) => (h.hallazgo_fotos ?? []).filter((f: any) => imagenes.get(f.storage_path))),
+    }))
+    .filter((x) => x.fotos.length > 0);
   const firma = s.receptor_firma_url ? imagenes.get(s.receptor_firma_url) : null;
 
   return (
@@ -74,56 +78,68 @@ export function ReportePDF({ datos, logo }: { datos: DatosReporte; logo: Buffer 
         <View style={e.encabezado}>
           {logo && <Image src={logo} style={e.logo} />}
           <View>
-            <Text style={e.titulo}>Reporte de visita control de plagas Cleanerfumi</Text>
+            <Text style={e.titulo}>REPORTE DE VISITA CONTROL DE PLAGAS</Text>
             <Text style={e.muted}>Servicio #{s.id}</Text>
           </View>
         </View>
 
         <Text style={[e.seccion, { marginTop: 0 }]}>Información general</Text>
-        <Dato etiqueta="Cliente" valor={sol?.clientes?.nombre ?? "—"} />
-        <Dato etiqueta="Departamento" valor={sede?.nombre ?? "—"} />
+        <Dato etiqueta="Cliente" valor={cliente?.nombre ?? "—"} />
+        <Dato etiqueta="Sucursal" valor={sede?.nombre ?? "—"} />
         <Dato etiqueta="Personal receptor del servicio" valor={s.receptor_nombre ?? "—"} />
-        <Dato etiqueta="Supervisores técnicos" valor={personas("supervisor")} />
+        <Dato etiqueta="Supervisores técnicos operativos" valor={personas("supervisor")} />
         <Dato etiqueta="Técnico aplicador" valor={personas("aplicador")} />
-        <Dato
-          etiqueta="Fecha(s) del servicio"
-          valor={visitas.length ? visitas.map((v) => `${fechaCorta(v.fecha)} (${TURNOS[v.turno]})`).join(" · ") : "—"}
-        />
+        <Dato etiqueta="Fecha del servicio" valor={visitas.length ? visitas.map((v) => fechaCorta(v.fecha)).join(" · ") : "—"} />
         <Dato etiqueta="Frecuencia" valor={s.frecuencia ?? "—"} />
-        <Dato etiqueta="Ubicación" valor={[sede?.nombre, sede?.direccion].filter(Boolean).join(" — ") || "—"} />
+        <Dato etiqueta="Ubicación" valor={sede?.direccion ?? cliente?.direccion ?? "—"} />
 
-        <Text style={e.seccion}>Informe de servicios de control de plagas</Text>
-        <View style={[e.fila, e.cab, { borderTopWidth: 1 }]} fixed>
-          {COLS.map((c) => (
-            <Text key={c.t} style={[e.celda, { width: c.w }]}>{c.t}</Text>
-          ))}
-        </View>
-        {filas.map(({ v, h }, i) => (
-          <View key={h.id} style={e.fila} wrap={false}>
-            <Text style={[e.celda, { width: COLS[0].w }]}>{i + 1}</Text>
-            <Text style={[e.celda, { width: COLS[1].w }]}>{h.areas?.nombre ?? "—"}</Text>
-            <Text style={[e.celda, { width: COLS[2].w }]}>{fechaCorta(v.fecha)}</Text>
-            <Text style={[e.celda, { width: COLS[3].w }]}>{TURNOS[v.turno]}</Text>
-            <Text style={[e.celda, { width: COLS[4].w }]}>{h.hallazgo}</Text>
-            <View style={[e.celda, { width: COLS[5].w, flexDirection: "row", flexWrap: "wrap" }]}>
-              {(h.hallazgo_fotos ?? []).map((f: any) => {
-                const img = imagenes.get(f.storage_path);
-                return img ? <Image key={f.id} src={img} style={e.foto} /> : null;
-              })}
-            </View>
-            <Text style={[e.celda, { width: COLS[6].w }]}>{h.recomendacion ?? "—"}</Text>
-            <Text style={[e.celda, { width: COLS[7].w }]}>
-              {h.supervisor_id ? (nombres.get(h.supervisor_id) ?? "—") : "—"}
+        {visitas.map((v, n) => (
+          <View key={v.id}>
+            <Text style={e.seccion}>
+              Informe visita {n + 1} · {fechaCorta(v.fecha)}
             </Text>
-            <Text style={[e.celda, { width: COLS[8].w }]}>{h.receptor_nombre ?? "—"}</Text>
+            <View style={[e.fila, e.cab, { borderTopWidth: 1 }]}>
+              {COLS.map((c) => (
+                <Text key={c.t} style={[e.celda, { width: c.w }]}>{c.t}</Text>
+              ))}
+            </View>
+            {(v.hallazgos ?? []).map((h: any, i: number) => (
+              <View key={h.id} style={e.fila} wrap={false}>
+                <Text style={[e.celda, { width: COLS[0].w }]}>{i + 1}</Text>
+                <Text style={[e.celda, { width: COLS[1].w }]}>{h.areas?.nombre ?? "—"}</Text>
+                <Text style={[e.celda, { width: COLS[2].w }]}>{h.hallazgo}</Text>
+                <Text style={[e.celda, { width: COLS[3].w }]}>{h.recomendacion ?? "—"}</Text>
+                <Text style={[e.celda, { width: COLS[4].w }]}>{textoPlan(h)}</Text>
+                <Text style={[e.celda, { width: COLS[5].w }]}>{h.plan_responsable ?? "—"}</Text>
+                <Text style={[e.celda, { width: COLS[6].w }]}>{h.plan_observaciones ?? "—"}</Text>
+              </View>
+            ))}
+            {!v.hallazgos?.length && (
+              <View style={e.fila}>
+                <Text style={[e.celda, { width: "100%", textAlign: "center", color: GRIS }]}>
+                  No se registraron hallazgos en esta visita.
+                </Text>
+              </View>
+            )}
           </View>
         ))}
-        {!filas.length && (
-          <View style={e.fila}>
-            <Text style={[e.celda, { width: "100%", textAlign: "center", color: GRIS }]}>
-              No se registraron hallazgos en este servicio.
-            </Text>
-          </View>
+
+        {fotosPorVisita.length > 0 && (
+          <>
+            <Text style={e.seccion}>Fotos día de la fumigación</Text>
+            {fotosPorVisita.map(({ v, n, fotos }) => (
+              <View key={v.id}>
+                <Text style={[e.muted, { marginTop: 4 }]}>
+                  Visita {n + 1} · {fechaCorta(v.fecha)}
+                </Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                  {fotos.map((f: any) => (
+                    <Image key={f.id} src={imagenes.get(f.storage_path)!} style={e.galeria} />
+                  ))}
+                </View>
+              </View>
+            ))}
+          </>
         )}
 
         {aplicaciones.length > 0 && (

@@ -20,6 +20,21 @@ function obligatorio(formData: FormData, campo: string, etiqueta: string) {
   return valor;
 }
 
+const PLAN_ESTADOS_VALIDOS = ["pendiente", "en_proceso", "cumplido"];
+
+function leerPlan(formData: FormData) {
+  const estado = texto(formData, "plan_estado");
+  if (estado && !PLAN_ESTADOS_VALIDOS.includes(estado)) throw new Error("Datos inválidos");
+  const fecha = texto(formData, "plan_fecha");
+  if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error("Datos inválidos");
+  return {
+    plan_estado: estado,
+    plan_fecha: fecha,
+    plan_responsable: texto(formData, "plan_responsable")?.slice(0, 200) ?? null,
+    plan_observaciones: texto(formData, "plan_observaciones")?.slice(0, 1000) ?? null,
+  };
+}
+
 async function servicioEditable(supabase: Supabase, servicioId: number) {
   const { data } = await supabase
     .from("servicios")
@@ -103,12 +118,15 @@ export async function asociarServicio(formData: FormData) {
 
   const solicitudCruda = idOpcional(formData, "solicitud_id");
   const facturaCruda = idOpcional(formData, "factura_id");
+  const inspeccionCruda = idOpcional(formData, "inspeccion_id");
+  const inspeccionId = await validarVinculo(supabase, "inspecciones", inspeccionCruda, s.cliente_id);
+  if (inspeccionCruda && !inspeccionId) rechazar(ruta, "La inspección elegida no es del cliente de este servicio.");
   const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, s.cliente_id);
   if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no es del cliente de este servicio.");
   const facturaId = await validarVinculo(supabase, "facturas", facturaCruda, s.cliente_id);
   if (facturaCruda && !facturaId) rechazar(ruta, "La factura elegida no es del cliente de este servicio.");
 
-  const { error } = await supabase.from("servicios").update({ solicitud_id: solicitudId, factura_id: facturaId }).eq("id", servicioId);
+  const { error } = await supabase.from("servicios").update({ solicitud_id: solicitudId, factura_id: facturaId, inspeccion_id: inspeccionId }).eq("id", servicioId);
   if (error) fallo("asociarServicio", error);
 
   revalidatePath(ruta);
@@ -319,9 +337,73 @@ export async function registrarHallazgo(formData: FormData) {
     recomendacion: texto(formData, "recomendacion"),
     supervisor_id: supervisorRaw ?? user.id,
     receptor_nombre: texto(formData, "receptor_nombre"),
+    ...leerPlan(formData),
   });
   if (error) fallo("registrarHallazgo", error);
   revalidar(servicio.id);
+}
+
+/** Convierte un punto «No» de la inspección vinculada en un hallazgo de una visita del servicio. */
+export async function registrarHallazgoDesdeInspeccion(formData: FormData) {
+  const { supabase, user } = await requireRol(...EMPLEADOS);
+  const servicioId = idDe(formData, "servicio_id");
+  const visitaId = idDe(formData, "visita_id");
+  const itemId = idDe(formData, "inspeccion_item_id");
+  const ruta = `/servicios/${servicioId}`;
+
+  const servicio = await servicioDeVisita(supabase, visitaId);
+  if (servicio.id !== servicioId) throw new Error("La visita no pertenece al servicio");
+
+  const { data: s } = await supabase.from("servicios").select("inspeccion_id").eq("id", servicioId).single();
+  if (!s?.inspeccion_id) rechazar(ruta, "El servicio no tiene una inspección asociada.");
+
+  const { data: punto } = await supabase
+    .from("inspeccion_items")
+    .select("id, item, resultado, observaciones, inspeccion_areas(inspeccion_id, area_id, no_aplica)")
+    .eq("id", itemId)
+    .single();
+  const seccion: any = punto?.inspeccion_areas;
+  if (!punto || seccion?.inspeccion_id !== s.inspeccion_id || punto.resultado !== "no" || seccion?.no_aplica) {
+    rechazar(ruta, "Ese punto no es un «No» de la inspección asociada.");
+  }
+
+  const { data: existente } = await supabase.from("hallazgos").select("id").eq("inspeccion_item_id", itemId).limit(1);
+  if (existente?.length) rechazar(ruta, "Ese punto ya se registró como hallazgo.");
+
+  const areaId = seccion.area_id ?? idOpcional(formData, "area_id");
+  if (!areaId) rechazar(ruta, "Elige el área observada: la sección de la inspección no está ligada a un área de la sede.");
+  await validarArea(supabase, areaId, servicio.sede_id);
+
+  const { error } = await supabase.from("hallazgos").insert({
+    visita_id: visitaId,
+    area_id: areaId,
+    hallazgo: punto.observaciones ? `${punto.item}: ${punto.observaciones}` : punto.item,
+    supervisor_id: user.id,
+    receptor_nombre: texto(formData, "receptor_nombre"),
+    inspeccion_item_id: itemId,
+  });
+  if (error) fallo("registrarHallazgoDesdeInspeccion", error);
+  revalidar(servicioId);
+}
+
+/** Plan de acción de un hallazgo; en un servicio terminado solo lo corrigen admin y supervisor. */
+export async function guardarPlanHallazgo(formData: FormData) {
+  const { supabase, perfil } = await requireRol(...EMPLEADOS);
+  const hallazgoId = idDe(formData, "hallazgo_id");
+
+  const { data: h } = await supabase.from("hallazgos").select("id, servicio_visitas(servicio_id)").eq("id", hallazgoId).single();
+  const servicioId = (h?.servicio_visitas as any)?.servicio_id as number | undefined;
+  if (!h || !servicioId) throw new Error("Hallazgo no encontrado");
+
+  const { data: s } = await supabase.from("servicios").select("estado").eq("id", servicioId).single();
+  if (s?.estado === "terminado" && !GESTORES.includes(perfil.rol as (typeof GESTORES)[number])) {
+    throw new Error("El servicio ya fue finalizado");
+  }
+
+  const { error } = await supabase.from("hallazgos").update(leerPlan(formData)).eq("id", hallazgoId);
+  if (error) fallo("guardarPlanHallazgo", error);
+  revalidar(servicioId);
+  revalidatePath(`/reportes/${servicioId}`);
 }
 
 export async function eliminarHallazgo(formData: FormData) {

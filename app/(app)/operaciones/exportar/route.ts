@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     }
   };
   agregar("Solicitud", datos.solicitudes.filas);
-  agregar("Evaluación", datos.evaluaciones.filas);
+  agregar("Inspección", datos.inspecciones.filas);
   agregar("Servicio", datos.servicios.filas);
   agregar("Factura", datos.facturacion.filas);
 

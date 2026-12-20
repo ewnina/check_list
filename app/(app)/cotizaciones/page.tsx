@@ -95,7 +95,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo={esAdmin ? "Cotizaciones" : "Mis cotizaciones"}
-        subtitulo={esAdmin ? "Cada cotización es independiente; se puede asociar a una solicitud o evaluación." : undefined}
+        subtitulo={esAdmin ? "Cada cotización es independiente; se puede asociar a una solicitud o inspección." : undefined}
         migas={[{ texto: "Cotizaciones" }]}
         acciones={
           esAdmin ? (

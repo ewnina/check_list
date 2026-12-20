@@ -3,7 +3,6 @@ import type { Rol } from "@/lib/auth";
 export type IconoMenu =
   | "dashboard"
   | "solicitudes"
-  | "evaluaciones"
   | "agenda"
   | "contratos"
   | "mensual"
@@ -55,7 +54,6 @@ export const MENU: ItemMenu[] = [
   { titulo: "Mi calendario", href: "/agenda", icono: "agenda", seccion: "operacion", roles: ["cliente"] },
   { titulo: "Check list", href: "/checklist", icono: "checklist", seccion: "operacion", roles: empleados },
   { titulo: "Mis check list", href: "/checklist", icono: "checklist", seccion: "operacion", roles: ["cliente"] },
-  { titulo: "Evaluaciones", href: "/evaluaciones", icono: "evaluaciones", seccion: "operacion", roles: empleados },
   { titulo: "Servicios", href: "/servicios", icono: "servicios", seccion: "operacion", roles: empleados },
   { titulo: "Pendientes", href: "/servicios/pendientes", icono: "pendientes", seccion: "operacion", roles: ["admin", "supervisor"] },
   { titulo: "Operaciones", href: "/operaciones", icono: "operaciones", seccion: "operacion", roles: empleados },

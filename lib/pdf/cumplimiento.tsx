@@ -61,28 +61,28 @@ export function CumplimientoPDF({
   const colsResumen: Col[] = esAdmin
     ? [
         { t: "Cliente", w: "17%" }, { t: "Tipo", w: "7%" }, { t: "Prog.", w: "6%", derecha: true }, { t: "Real.", w: "6%", derecha: true },
-        { t: "Canc.", w: "6%", derecha: true }, { t: "Cumpl.", w: "7%", derecha: true }, { t: "Eval.", w: "6%", derecha: true },
+        { t: "Canc.", w: "6%", derecha: true }, { t: "Cumpl.", w: "7%", derecha: true }, { t: "Insp.", w: "6%", derecha: true },
         { t: "Hallazgos", w: "8%", derecha: true }, { t: "Sin doc.", w: "8%", derecha: true }, { t: "Por fact.", w: "8%", derecha: true },
         { t: "Pendiente est.", w: "11%", derecha: true }, { t: "Contratos", w: "10%" },
       ]
     : [
         { t: "Cliente", w: "20%" }, { t: "Tipo", w: "8%" }, { t: "Prog.", w: "7%", derecha: true }, { t: "Real.", w: "7%", derecha: true },
-        { t: "Canc.", w: "7%", derecha: true }, { t: "Cumpl.", w: "8%", derecha: true }, { t: "Eval.", w: "7%", derecha: true },
+        { t: "Canc.", w: "7%", derecha: true }, { t: "Cumpl.", w: "8%", derecha: true }, { t: "Insp.", w: "7%", derecha: true },
         { t: "Hallazgos", w: "9%", derecha: true }, { t: "Sin doc.", w: "8%", derecha: true }, { t: "Por fact.", w: "9%", derecha: true },
         { t: "Contratos", w: "10%" },
       ];
   const filasResumen = datos.resumen.map((r) => [
     r.cliente, r.tipo, String(r.programadas), String(r.realizadas), String(r.canceladas),
-    r.cumplimiento === null ? "—" : `${r.cumplimiento} %`, String(r.evaluaciones), String(r.hallazgos),
+    r.cumplimiento === null ? "—" : `${r.cumplimiento} %`, String(r.inspecciones), String(r.hallazgos),
     String(r.sinDocumentar), String(r.porFacturar), ...(esAdmin ? [r.pendiente === null ? "—" : moneda(r.pendiente)] : []), r.contratos,
   ]);
 
   const colsEval: Col[] = [
-    { t: "Fecha", w: "8%" }, { t: "Cliente", w: "17%" }, { t: "Sede", w: "13%" }, { t: "Team líder", w: "12%" },
-    { t: "Estado", w: "9%" }, { t: "Ítems No", w: "7%", derecha: true }, { t: "Observaciones", w: "34%" },
+    { t: "Fecha", w: "8%" }, { t: "Inspección", w: "10%" }, { t: "Cliente", w: "15%" }, { t: "Sede", w: "12%" },
+    { t: "Team líder", w: "11%" }, { t: "Ítems No", w: "7%", derecha: true }, { t: "Observaciones", w: "37%" },
   ];
-  const filasEval = datos.evaluaciones.filas.map((x) => [
-    x.fecha, x.cliente, x.sede, x.teamLider, x.completada ? "Completada" : "En curso", String(x.itemsNo), x.observaciones,
+  const filasEval = datos.inspecciones.filas.map((x) => [
+    x.fecha, x.numero, x.cliente, x.sede, x.teamLider, String(x.itemsNo), x.observaciones,
   ]);
 
   const colsVis: Col[] = [
@@ -118,9 +118,9 @@ export function CumplimientoPDF({
           {esAdmin ? " Pendiente estimado sin ITBIS, según la modalidad del contrato." : ""}
         </Text>
 
-        <Text style={e.seccion} minPresenceAhead={50}>Detalle de evaluaciones ({datos.evaluaciones.total})</Text>
-        {filasEval.length ? <Tabla cols={colsEval} filas={filasEval} /> : <Text style={e.muted}>Sin evaluaciones en el período.</Text>}
-        {nota(datos.evaluaciones.total)}
+        <Text style={e.seccion} minPresenceAhead={50}>Detalle de inspecciones ({datos.inspecciones.total})</Text>
+        {filasEval.length ? <Tabla cols={colsEval} filas={filasEval} /> : <Text style={e.muted}>Sin inspecciones en el período.</Text>}
+        {nota(datos.inspecciones.total)}
 
         <Text style={e.seccion} minPresenceAhead={50}>Detalle de servicios y visitas ({datos.visitas.total})</Text>
         {filasVis.length ? <Tabla cols={colsVis} filas={filasVis} /> : <Text style={e.muted}>Sin visitas en el período.</Text>}

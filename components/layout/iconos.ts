@@ -5,7 +5,6 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
-  ClipboardCheck,
   ClipboardList,
   ClipboardPen,
   FlaskConical,
@@ -25,7 +24,6 @@ import type { IconoMenu } from "@/lib/menu";
 export const ICONOS: Record<IconoMenu, LucideIcon> = {
   dashboard: LayoutDashboard,
   solicitudes: ClipboardList,
-  evaluaciones: ClipboardCheck,
   agenda: CalendarDays,
   contratos: Handshake,
   mensual: CalendarClock,

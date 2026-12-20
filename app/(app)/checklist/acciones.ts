@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { EMPLEADOS, requireRol } from "@/lib/auth";
+import { EMPLEADOS, fallo, idDe, rechazar, requireRol } from "@/lib/auth";
 import { payloadInspeccion, validarInspeccion, type ErrorInspeccion } from "@/lib/checklist";
+import { idOpcional, validarVinculo } from "@/lib/vinculos";
 
 type Resultado = { ok: true; id: number } | { ok: false; mensaje: string; errores?: ErrorInspeccion[] };
 
@@ -24,6 +25,14 @@ export async function guardarInspeccion(id: number | null, datos: unknown, final
     .maybeSingle();
   if (!lider) return { ok: false, mensaje: "El Team Líder no es válido." };
 
+  const idsArea = [...new Set(d.areas.map((a) => a.area_id).filter((x): x is number => x !== null))];
+  if (idsArea.length) {
+    const { data: validas } = await supabase.from("areas").select("id, tipo_area_id").eq("sede_id", d.sede_id!).in("id", idsArea);
+    const tipoDe = new Map((validas ?? []).map((a) => [a.id as number, a.tipo_area_id as number]));
+    const mal = d.areas.some((a) => a.area_id !== null && tipoDe.get(a.area_id) !== a.tipo_area_id);
+    if (mal) return { ok: false, mensaje: "Un área elegida no pertenece a la sede o no coincide con el tipo de la sección." };
+  }
+
   const payload = payloadInspeccion(d);
 
   const { data, error } = await supabase.rpc("guardar_inspeccion", {
@@ -39,4 +48,25 @@ export async function guardarInspeccion(id: number | null, datos: unknown, final
   revalidatePath("/checklist");
   revalidatePath(`/checklist/${data}`);
   return { ok: true, id: data };
+}
+
+/** Asocia (o quita) la solicitud de una inspección, también si ya está finalizada. Solo admin y supervisor. */
+export async function asociarSolicitudInspeccion(formData: FormData) {
+  const { supabase } = await requireRol("admin", "supervisor");
+  const inspeccionId = idDe(formData, "inspeccion_id");
+  const ruta = `/checklist/${inspeccionId}`;
+
+  const { data: insp } = await supabase.from("inspecciones").select("id, cliente_id").eq("id", inspeccionId).maybeSingle();
+  if (!insp) rechazar("/checklist", "Check list no encontrado.");
+
+  const pedida = idOpcional(formData, "solicitud_id");
+  const solicitudId = await validarVinculo(supabase, "solicitudes", pedida, insp.cliente_id);
+  if (pedida && !solicitudId) rechazar(ruta, "La solicitud no existe o es de otro cliente.");
+
+  const { error } = await supabase.from("inspecciones").update({ solicitud_id: solicitudId }).eq("id", inspeccionId);
+  if (error) fallo("asociarSolicitudInspeccion", error);
+
+  revalidatePath(ruta);
+  revalidatePath("/checklist");
+  if (solicitudId) revalidatePath(`/solicitudes/${solicitudId}`);
 }

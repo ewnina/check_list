@@ -6,7 +6,7 @@ import { InspeccionForm } from "@/components/checklist/inspeccion-form";
 
 async function Contenido() {
   const { supabase, user } = await requireRol(...EMPLEADOS);
-  const { sedes, lideres, areas } = await cargarCatalogo(supabase);
+  const { sedes, lideres, areas, areasSede } = await cargarCatalogo(supabase);
 
   return (
     <>
@@ -21,6 +21,7 @@ async function Contenido() {
         fechaHora={null}
         sedes={sedes}
         lideres={lideres}
+        areasSede={areasSede}
         firmaUrls={{ realizo: null, recibio: null }}
         inicial={{
           sede_id: null,

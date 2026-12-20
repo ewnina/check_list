@@ -13,7 +13,7 @@ function manejar(contexto: string, error: { code?: string; message: string }): n
   console.error(`[${contexto}]`, error.message);
   if (error.code === "23505") throw new Error("Ya existe un tipo de área con ese nombre");
   if (error.code === "23503") {
-    throw new Error("No se puede eliminar: está en uso (áreas o evaluaciones registradas)");
+    throw new Error("No se puede eliminar: está en uso (áreas o inspecciones registradas)");
   }
   return fallo(contexto, error);
 }

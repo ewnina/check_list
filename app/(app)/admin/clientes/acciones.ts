@@ -47,7 +47,7 @@ function ubicacionDe(formData: FormData) {
 function falloEliminar(contexto: string, error: { code?: string; message: string }): never {
   if (error.code === "23503") {
     console.error(`[${contexto}]`, error.message);
-    throw new Error("No se puede eliminar: tiene registros asociados (solicitudes, evaluaciones, etc.)");
+    throw new Error("No se puede eliminar: tiene registros asociados (solicitudes, inspecciones, etc.)");
   }
   return fallo(contexto, error);
 }

@@ -38,7 +38,7 @@ async function Detalle({
     .single();
   if (!c) notFound();
 
-  const [{ data: lineas }, { data: facturas }, opcionesSolicitud, opcionesEvaluacion] = await Promise.all([
+  const [{ data: lineas }, { data: facturas }, opcionesSolicitud, opcionesInspeccion] = await Promise.all([
     supabase
       .from("cotizacion_lineas")
       .select("id, descripcion, cantidad, precio_unitario, importe")
@@ -48,7 +48,7 @@ async function Detalle({
       ? supabase.from("facturas").select("id, numero, estado").eq("cotizacion_id", c.id).neq("estado", "anulada")
       : Promise.resolve({ data: [] as any[] }),
     esAdmin ? candidatosVinculo(supabase, "solicitudes", c.cliente_id) : Promise.resolve([]),
-    esAdmin ? candidatosVinculo(supabase, "evaluaciones", c.cliente_id) : Promise.resolve([]),
+    esAdmin ? candidatosVinculo(supabase, "inspecciones", c.cliente_id) : Promise.resolve([]),
   ]);
 
   const editable = esAdmin && c.estado === "borrador";
@@ -272,8 +272,8 @@ async function Detalle({
               <SelectorVinculo nombre="solicitud_id" opciones={opcionesSolicitud} valor={c.solicitud_id} className={campo} />
             </label>
             <label className="flex flex-col gap-1">
-              Evaluación
-              <SelectorVinculo nombre="evaluacion_id" opciones={opcionesEvaluacion} valor={c.evaluacion_id} className={campo} />
+              Inspección
+              <SelectorVinculo nombre="inspeccion_id" opciones={opcionesInspeccion} valor={c.inspeccion_id} className={campo} />
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-4">
@@ -283,9 +283,9 @@ async function Detalle({
                 Ver solicitud #{c.solicitud_id}
               </Link>
             )}
-            {c.evaluacion_id && (
-              <Link href={`/evaluaciones/${c.evaluacion_id}`} className="text-primary hover:underline">
-                Ver evaluación #{c.evaluacion_id}
+            {c.inspeccion_id && (
+              <Link href={`/checklist/${c.inspeccion_id}`} className="text-primary hover:underline">
+                Ver inspección #{c.inspeccion_id}
               </Link>
             )}
           </div>

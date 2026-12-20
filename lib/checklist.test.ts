@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cumplimiento, payloadInspeccion, progreso, validarInspeccion, type DatosInspeccion } from "./checklist";
+import { cumplimiento, itemsConNo, payloadInspeccion, progreso, validarInspeccion, type DatosInspeccion } from "./checklist";
 
 const RUTA = "checklist_123e4567-e89b-12d3-a456-426614174000/firma_realizo_1.png";
 const RUTA2 = "checklist_123e4567-e89b-12d3-a456-426614174000/firma_recibio_2.png";
@@ -10,11 +10,11 @@ function base(): DatosInspeccion {
     sede_id: 1,
     team_leader_id: LIDER,
     areas: [
-      { tipo_area_id: 1, area_nombre: "Cocina", no_aplica: false, items: [
+      { tipo_area_id: 1, area_id: null, area_nombre: "Cocina", no_aplica: false, items: [
         { item_id: 1, item: "Superficies limpias", resultado: "ok", observaciones: "", fotos: [] },
         { item_id: 2, item: "Drenajes limpios", resultado: "ok", observaciones: "", fotos: [] },
       ] },
-      { tipo_area_id: 2, area_nombre: "Comedor", no_aplica: true, items: [
+      { tipo_area_id: 2, area_id: null, area_nombre: "Comedor", no_aplica: true, items: [
         { item_id: 3, item: "Mesas limpias", resultado: null, observaciones: "", fotos: [] },
       ] },
     ],
@@ -100,5 +100,35 @@ describe("payloadInspeccion", () => {
     const d = base();
     d.areas[1].items[0].fotos = [FOTO];
     expect(payloadInspeccion(d).areas[1].items[0].fotos).toEqual([]);
+  });
+});
+
+describe("área real de la sección", () => {
+  it("acepta un área de la sede y la envía al guardar; en No aplica va vacía", () => {
+    const d = base();
+    d.areas[0].area_id = 7;
+    d.areas[1].area_id = 9;
+    const v = validarInspeccion(d, true);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    const p = payloadInspeccion(v.datos);
+    expect(p.areas[0].area_id).toBe(7);
+    expect(p.areas[1].area_id).toBeNull();
+  });
+
+  it("rechaza un área con id inválido", () => {
+    const d = base();
+    d.areas[0].area_id = -1;
+    expect(validarInspeccion(d, false).ok).toBe(false);
+  });
+});
+
+describe("itemsConNo", () => {
+  it("cuenta los No de las secciones que aplican", () => {
+    const d = base();
+    expect(itemsConNo(d.areas)).toBe(0);
+    d.areas[0].items[0].resultado = "no";
+    d.areas[1].items[0].resultado = "no";
+    expect(itemsConNo(d.areas)).toBe(1);
   });
 });

@@ -1,11 +1,11 @@
 # Cleanerfumi – App de gestión de servicios de fumigación
 
-App web para una empresa de control de plagas. Cubre los procesos **Solicitud, Evaluación, Cotización, Factura, Servicio y Reporte al cliente, que son INDEPENDIENTES entre sí** (`migracion_independiente.sql`): cada documento lleva su propio `cliente_id` y `sede_id` y se puede crear solo. Los vínculos (`solicitud_id`, `evaluacion_id`, `cotizacion_id`, `factura_id`) son opcionales y se asocian a mano con el bloque «Asociar a» (`lib/vinculos.ts`, `components/layout/selector-vinculo.tsx`; deben ser del mismo cliente). Ningún proceso exige otro ni cambia su estado: el estado de la solicitud es manual (admin y supervisor). Ver `FLUJO_DE_TRABAJO.md`.
+App web para una empresa de control de plagas. Cubre los procesos **Solicitud, Inspección (check list), Cotización, Factura, Servicio y Reporte al cliente, que son INDEPENDIENTES entre sí** (`migracion_independiente.sql`): cada documento lleva su propio `cliente_id` y `sede_id` y se puede crear solo. Los vínculos (`solicitud_id`, `inspeccion_id`, `cotizacion_id`, `factura_id`) son opcionales y se asocian a mano con el bloque «Asociar a» (`lib/vinculos.ts`, `components/layout/selector-vinculo.tsx`; deben ser del mismo cliente). Ningún proceso exige otro ni cambia su estado: el estado de la solicitud es manual (admin y supervisor). Ver `FLUJO_DE_TRABAJO.md`.
 
 Cada servicio tiene una condición comercial (`servicios.condicion`): `factura` (flujo anterior), `contrato` (cliente recurrente con contrato: sin cotización, se cobra con factura mensual o bajo demanda) o `sin_documento` (ejecutado antes de tener cotización o factura, autorizado por admin o supervisor con motivo; se documenta después). El estado de la solicitud refleja el avance operativo y nunca retrocede por la facturación. Los servicios y las facturas ya no dependen de una solicitud: llevan su propio `cliente_id`, así que las consultas deben usar `servicios.clientes` y `facturas.clientes`, no la cadena `facturas → solicitudes`.
 
 Se basa en dos formatos en papel de la empresa:
-- *CheckList de Inspección de áreas* (Word) → etapa de **evaluación**.
+- *CheckList de Inspección de áreas* (Word) → **inspección** (`/checklist`, ya unifica la antigua evaluación).
 - *Reporte de visita control de plagas Cleanerfumi* (PDF) → etapa de **servicio** y **resumen**.
 
 El primer cliente de demo es **Barrick Pueblo Viejo** (República Dominicana), con las sedes *Campamento Taino* y *3000*.
@@ -126,7 +126,7 @@ Toda lista nueva usa las mismas piezas (ver `app/(app)/solicitudes/page.tsx` com
 - `lib/listas.ts`: lee los parámetros de la URL (`leerBase`), arma los enlaces (`hrefLista`), el rango de filas (`rangoFilas`) y los mensajes de lista vacía. Los filtros viajan por GET (funcionan sin JavaScript) y se limpian con `limpiarBusqueda` antes de usarse en `.or(...)`.
 - `components/layout/`: `FiltrosLista`, `TablaDatos` (encabezado `bg-brand`, filas alternadas, columnas que se ocultan por ancho), `Paginacion` y `AccionIcono`/`Acciones` (acciones con ícono, `cursor-pointer`, `title` y `aria-label`).
 - Paginación en el servidor con `count: "exact"` y `.range()`; si la página queda fuera de rango (`PGRST103`) se redirige a la primera.
-- Las listas con fechas (solicitudes, evaluaciones, facturas, servicios, reportes, comprobantes NCF) arrancan con el **mes actual** en Desde/Hasta; con las fechas vacías se ve todo. Las demás (clientes, usuarios, plagas, productos) no filtran por fecha.
+- Las listas con fechas (solicitudes, inspecciones, facturas, servicios, reportes, comprobantes NCF) arrancan con el **mes actual** en Desde/Hasta; con las fechas vacías se ve todo. Las demás (clientes, usuarios, plagas, productos) no filtran por fecha.
 - Edición en línea (usuarios, plagas, productos): los campos de cada fila apuntan a su formulario con el atributo `form="..."`; no se anidan `<form>`.
 - Sin tabla: `admin/checklist` (jerarquía tipo → ítems) y las 5 últimas solicitudes del dashboard.
 
@@ -137,7 +137,7 @@ El menú lateral está agrupado en secciones (acordeón: solo está expandida la
 | Sección | admin | supervisor, tecnico | cliente |
 |---|---|---|---|
 | (sin título) | Dashboard | Dashboard | Dashboard |
-| Operación | Solicitudes · Agenda · Check list · Evaluaciones · Servicios · Pendientes · Operaciones · Reportes · Cumplimiento por cliente | Solicitudes · Agenda · Check list · Evaluaciones · Servicios · Operaciones · Reportes · Cumplimiento por cliente (Pendientes solo supervisor) | Mis solicitudes · Mi calendario · Mis check list · Mis reportes |
+| Operación | Solicitudes · Agenda · Check list · Servicios · Pendientes · Operaciones · Reportes · Cumplimiento por cliente | Solicitudes · Agenda · Check list · Servicios · Operaciones · Reportes · Cumplimiento por cliente (Pendientes solo supervisor) | Mis solicitudes · Mi calendario · Mis check list · Mis reportes |
 | Facturación | Cotizaciones · Facturas · Facturación frecuencia · Control de NCF | — | Mis cotizaciones · Mis facturas |
 | Administración | Contratos · Nuevo contrato · Clientes y sedes · Usuarios y roles | Contratos (solo lectura, sin tarifa) | — |
 | Catálogos | Catálogo de checklist · Catálogo de plagas · Catálogo de productos | — | — |
@@ -150,7 +150,6 @@ Hoy (antes del layout empresarial):
 ```
 app/
   solicitudes/            # layout.tsx, acciones.ts, page.tsx, nueva/, [id]/
-  evaluaciones/[id]/      # checklist Ok / No / N/A por área
   auth/...                # login, registro (de la plantilla)
 lib/
   fumi.tsx                # getSesion(), ESTADOS, EstadoBadge, fechaCorta()
@@ -167,7 +166,6 @@ app/
     layout.tsx            # sidebar + navbar + footer
     dashboard/            # small boxes por estado + últimas solicitudes
     solicitudes/          # acciones.ts, page.tsx, nueva/, [id]/
-    evaluaciones/[id]/
     facturas/  servicios/  reportes/
     admin/                # clientes, usuarios, checklist (solo admin)
     not-found.tsx  forbidden.tsx
@@ -191,7 +189,7 @@ public/logo-cleanerfumi.png
 | `clientes`, `sedes`, `areas` | Empresa → sede (Campamento Taino) → áreas concretas (Cocina principal) |
 | `tipos_area`, `checklist_items` | Catálogo: 7 tipos de área con 5 ítems cada uno (del Word) |
 | `solicitudes` | Pedido del cliente. `estado` avanza por todo el flujo |
-| `evaluaciones`, `evaluacion_respuestas` | Inspección: `ok` es true / false / null (N/A) + observaciones. Único por (evaluacion, area, item) |
+| `inspecciones`, `inspeccion_areas`, `inspeccion_items` | Check list de inspección (reemplaza a la antigua evaluación): resultado `ok` / `no` / null + observaciones y fotos; la sección puede apuntar a un área real de la sede |
 | `facturas`, `factura_lineas` | `impuesto`, `total` e `importe` son columnas **generadas**: no se insertan |
 | `servicios` | Reporte de visita: frecuencia, receptor, firma |
 | `servicio_personal` | Supervisores y aplicadores del servicio |
@@ -209,15 +207,17 @@ public/logo-cleanerfumi.png
 
 Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE_DATOS.md`. No modifiques tablas existentes sin avisar.
 
-**RLS de clientes:** `migracion_servicio_rls.sql` agrega el select sobre `evaluacion_respuestas` y `servicio_personal`. Un cliente solo ve su propio `perfiles`; los nombres del personal de un servicio los obtiene con la función `nombres_servicio()` (`migracion_resumen.sql`).
+**RLS de clientes:** `migracion_servicio_rls.sql` agrega el select sobre `servicio_personal`. Un cliente solo ve su propio `perfiles`; los nombres del personal de un servicio los obtiene con la función `nombres_servicio()` (`migracion_resumen.sql`).
 
 ## Estado del proyecto
+
+- [x] **Inspección unificada** (`migracion_inspeccion_unificada.sql`, ejecutarlo después de `migracion_independiente.sql` y antes de desplegar; borra `evaluaciones` y `evaluacion_respuestas`). La inspección (`/checklist`) reemplaza a la evaluación: sección con «Área de la sede» opcional, «Asociar a» solicitud, botón **Crear servicio** en una inspección finalizada con ítems «No» (`servicios.inspeccion_id`; en el servicio aparece «Puntos «No»» con «Registrar como hallazgo»). Cotización «desde inspección» (`?inspeccion=ID`), Operaciones, Cumplimiento y Dashboard leen inspecciones. **Reporte de visita según el Word 2**: encabezado, Sucursal, tabla «Informe visita N» con Status/Plan de acción, Responsable y Observaciones (`hallazgos.plan_*`) y galería «Fotos día de la fumigación». Pendiente probar en el navegador
 
 - [x] **Procesos independientes** (`migracion_independiente.sql`, un solo archivo; ejecutarlo en el SQL Editor antes de desplegar). Evaluaciones, cotizaciones, facturas y servicios tienen `cliente_id`/`sede_id` propios y vínculos opcionales. Altas directas: `/evaluaciones/nueva`, `/cotizaciones/nueva`, `/facturas/nueva` (solo admin), `/servicios/nuevo`; atajos opcionales con `?solicitud=`, `?evaluacion=` y `?cotizacion=`. Se eliminaron los pasos de la solicitud, la cotización aprobada obligatoria, la factura obligatoria para el servicio, la autorización «sin documento» y la actualización automática del estado de la solicitud (`facturada` y `en_servicio` ya no se usan). Condición nueva de servicio: `independiente`. **Lo que sigue más abajo describe el flujo encadenado anterior: donde contradiga esto, vale este punto.** Pendiente probar en el navegador
 
 - [x] Esquema de BD + RLS + checklist cargado
 - [x] **1. Solicitud**: crear, listar, ver detalle
-- [x] **2. Evaluación**: checklist por área, agregar áreas, guardar avance, finalizar
+- [x] ~~2. Evaluación~~ (eliminada y unificada con la inspección)
 - [x] **Layout empresarial AdminLTE + protección por capas** (`lib/auth.ts`, `lib/menu.ts`, route group `(app)`). Logo en `public/logo-cleanerfumi.png` y favicon en `app/icon.png`
 - [x] **Agenda** (por fases; `migracion_agenda.sql`, `lib/agenda/`, `components/agenda/`, `app/(app)/agenda/`). Fases 1 a 4 hechas (SQL; recurrencia y conflictos puros con pruebas Vitest; vista mensual y panel del día; formulario con previsualización por GET, edición con alcance solo/futuras/todas, eliminación, cambio de estado y programaciones con pausar/reactivar/extender en `app/(app)/agenda/acciones.ts`). Vista anual (`/agenda/anio`), turnos de noche por persona con corte de nómina el día 29 (`/agenda/turnos-noche`, función `turnos_noche_periodo`) y "Mi calendario" del cliente (solo visitas de su empresa, sin equipo ni personal). Pendiente opcional (Fase 5): proyección de visitas desde `servicios.frecuencia`. Solo admin y supervisor escriben; el técnico ve en solo lectura. Las visitas ahora tienen `estado`: reportes, certificado, operaciones y dashboard cuentan solo las `realizada`; las agregadas a mano en el servicio nacen `realizada` y las programadas se marcan con «Marcar realizada». Pruebas: `npm test`
 - [x] **Contratos y servicios sin documento** (por fases; `migracion_contratos.sql` y `migracion_contratos_rls.sql`, ejecutarlas en ese orden y antes de desplegar). Fase 1 hecha: estructura, relleno, triggers de compatibilidad, vistas, RLS por `cliente_id` y consultas existentes migradas a `cliente_id`. Fase 2 hecha (también ejecutar `migracion_contratos_fase2.sql`): `/admin/contratos` (lista, nuevo y detalle; solo admin edita, el supervisor lee sin tarifa), «Nueva evaluación» (solicitud con `origen='contrato'`, sin paso de cotización ni factura; al finalizar su evaluación pasa a `completada`), «Abrir servicio del mes» (`servicio_de_contrato()`, un servicio por contrato, sede y mes) y programaciones de la Agenda por contrato (las visitas se generan dentro del servicio de cada mes). Fase 3 hecha: servicios sin cotización ni factura. «Iniciar con autorización» (admin y supervisor, motivo obligatorio, `iniciar_servicio_autorizado()`), badge «Pendiente de documentar» (warning; danger pasados `DIAS_ALERTA_SIN_DOCUMENTO` = 15, en `lib/documentacion.ts`), `/servicios/pendientes` (servicios por documentar y visitas por facturar), cotización retroactiva con aviso, factura sin cotización (solo admin, motivo en `factura_excepciones`), enlace automático de la factura emitida al servicio sin documento y estado de la solicitud sin retroceso. Fase 4 hecha: `/facturas/mensual` (solo admin; `lib/facturacion.ts`, acción `generarFacturaContrato`): propone el período según el ciclo y el día de corte, lista las visitas por facturar del contrato y genera una factura borrador con contrato, período y las visitas marcadas (`servicio_visitas.factura_id`); cuota fija = una línea con la tarifa (se puede facturar sin visitas, con aviso), por visita = una línea por visita, manual = líneas en cero; avisa si el rango se cruza con otra factura y exige confirmación; el PDF y el detalle muestran contrato y período. Fase 5 hecha: `/operaciones` con filtros «Tipo de cliente» (de contrato = tiene un contrato que se solapa con el rango; si no, eventual) y «Contrato» y columnas Condición y Cobro en las visitas (también en CSV y PDF); nuevo reporte `/reportes/contratos` («Cumplimiento por tipo de cliente», `lib/cumplimiento.ts`): resumen por cliente, detalle de evaluaciones y detalle de servicios y visitas, con CSV (máx. 5000 filas por sección) y PDF (máx. 300), el monto pendiente estimado solo lo ve el admin; dos tarjetas en el dashboard de empleados (servicios sin documentar, con alerta, y visitas por facturar). El menú resalta solo la opción más específica (Fase 4), reportes y dashboard (Fase 5)

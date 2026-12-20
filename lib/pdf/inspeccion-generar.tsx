@@ -17,7 +17,7 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -64,7 +64,7 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
   const areasOrdenadas = [...((i.inspeccion_areas ?? []) as any[])].sort((a, b) => a.orden - b.orden);
   const areas = await Promise.all(
     areasOrdenadas.map(async (a) => ({
-      nombre: a.area_nombre as string,
+      nombre: a.areas?.nombre ? `${a.area_nombre} · ${a.areas.nombre}` : (a.area_nombre as string),
       noAplica: a.no_aplica as boolean,
       items: a.no_aplica ? [] : await itemsConFotos(a.inspeccion_items),
     })),

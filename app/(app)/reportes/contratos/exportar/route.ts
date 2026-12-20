@@ -24,21 +24,21 @@ export async function GET(request: Request) {
 
   filas.push(["Resumen por cliente"]);
   filas.push([
-    "Cliente", "Tipo", "Contratos", "Programadas", "Realizadas", "Canceladas", "Cumplimiento (%)", "Evaluaciones",
+    "Cliente", "Tipo", "Contratos", "Programadas", "Realizadas", "Canceladas", "Cumplimiento (%)", "Inspecciones",
     "Hallazgos", "Servicios sin documentar", "Visitas por facturar", ...(esAdmin ? ["Pendiente estimado (RD$, sin ITBIS)"] : []),
   ]);
   for (const r of datos.resumen) {
     filas.push([
       r.cliente, r.tipo, r.contratos, String(r.programadas), String(r.realizadas), String(r.canceladas),
-      r.cumplimiento === null ? "" : String(r.cumplimiento), String(r.evaluaciones), String(r.hallazgos),
+      r.cumplimiento === null ? "" : String(r.cumplimiento), String(r.inspecciones), String(r.hallazgos),
       String(r.sinDocumentar), String(r.porFacturar), ...(esAdmin ? [r.pendiente === null ? "" : r.pendiente.toFixed(2)] : []),
     ]);
   }
 
-  filas.push([], ["Detalle de evaluaciones"]);
-  filas.push(["Fecha", "Cliente", "Sede", "Team líder", "Estado", "Ítems No", "Observaciones"]);
-  for (const e of datos.evaluaciones.filas) {
-    filas.push([e.fecha, e.cliente, e.sede, e.teamLider, e.completada ? "Completada" : "En curso", String(e.itemsNo), e.observaciones]);
+  filas.push([], ["Detalle de inspecciones"]);
+  filas.push(["Fecha", "Inspección", "Cliente", "Sede", "Team líder", "Ítems No", "Observaciones"]);
+  for (const e of datos.inspecciones.filas) {
+    filas.push([e.fecha, e.numero, e.cliente, e.sede, e.teamLider, String(e.itemsNo), e.observaciones]);
   }
 
   filas.push([], ["Detalle de servicios y visitas"]);

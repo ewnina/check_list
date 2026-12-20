@@ -5,13 +5,12 @@ import { Suspense } from "react";
 import { Download, FileText } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { fechaCorta } from "@/lib/fumi";
+import { textoPlan } from "@/lib/plan-accion";
 import { cargarReporte } from "@/lib/reportes";
 import { BotonVistaPrevia } from "@/components/layout/vista-previa";
 import { Logo } from "@/components/layout/logo";
 import { marcarResumenEnviado } from "../acciones";
 import { BotonImprimir } from "./boton-imprimir";
-
-const TURNOS: Record<string, string> = { dia: "Día", noche: "Noche" };
 
 function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
   return (
@@ -38,23 +37,27 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
       .map((p: any) => nombres.get(p.perfil_id) ?? "—")
       .join(", ") || "—";
 
-  const sol: any = { id: (s as any).solicitud_id, clientes: (s as any).clientes };
+  const cliente: any = (s as any).clientes;
   const sede: any = s.sedes;
-  const filas = visitas.flatMap((v) =>
-    (v.hallazgos ?? []).map((h: any) => ({ v, h })),
-  );
+  const fotosPorVisita = visitas
+    .map((v, n) => ({
+      v,
+      n,
+      fotos: (v.hallazgos ?? []).flatMap((h: any) => (h.hallazgo_fotos ?? []).filter((f: any) => urls.get(f.storage_path))),
+    }))
+    .filter((x) => x.fotos.length > 0);
   const aplicaciones = visitas.flatMap((v) =>
     (v.aplicaciones ?? []).map((a: any) => ({ v, a })),
   );
 
   let enlaceCorreo: string | null = null;
-  if (gestor && sol?.clientes?.email) {
+  if (gestor && cliente?.email) {
     const h = await headers();
     const host = h.get("x-forwarded-host") ?? h.get("host");
     const proto = h.get("x-forwarded-proto") ?? "https";
     const asunto = `Reporte de visita de control de plagas - ${sede?.nombre ?? ""}`;
     const cuerpo = `Estimado cliente,\n\nYa está disponible el reporte del servicio de control de plagas en ${sede?.nombre ?? "su sede"}.\nPuede consultarlo ingresando a: ${proto}://${host}/reportes/${s.id}\n\nSaludos,\nCleanerfumi`;
-    enlaceCorreo = `mailto:${sol.clientes.email}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+    enlaceCorreo = `mailto:${cliente.email}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
   }
 
   return (
@@ -100,7 +103,7 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
       <header className="flex items-center gap-4 border-b pb-4">
         <Logo className="w-24" />
         <div>
-          <h1 className="text-xl font-bold">Reporte de visita control de plagas Cleanerfumi</h1>
+          <h1 className="text-xl font-bold uppercase">Reporte de visita control de plagas</h1>
           <p className="text-sm text-muted-foreground">Servicio #{s.id}</p>
         </div>
       </header>
@@ -108,78 +111,90 @@ async function Reporte({ params }: { params: Promise<{ id: string }> }) {
       <section>
         <h2 className="mb-2 font-semibold">Información general</h2>
         <dl className="flex flex-col gap-1 text-sm">
-          <Dato etiqueta="Cliente">{sol?.clientes?.nombre}</Dato>
-          <Dato etiqueta="Departamento">{sede?.nombre ?? "—"}</Dato>
+          <Dato etiqueta="Cliente">{cliente?.nombre ?? "—"}</Dato>
+          <Dato etiqueta="Sucursal">{sede?.nombre ?? "—"}</Dato>
           <Dato etiqueta="Personal receptor del servicio">{s.receptor_nombre ?? "—"}</Dato>
-          <Dato etiqueta="Supervisores técnicos">{personas("supervisor")}</Dato>
+          <Dato etiqueta="Supervisores técnicos operativos">{personas("supervisor")}</Dato>
           <Dato etiqueta="Técnico aplicador">{personas("aplicador")}</Dato>
-          <Dato etiqueta="Fecha(s) del servicio">
-            {visitas.length
-              ? visitas.map((v) => `${fechaCorta(v.fecha)} (${TURNOS[v.turno]})`).join(" · ")
-              : "—"}
+          <Dato etiqueta="Fecha del servicio">
+            {visitas.length ? visitas.map((v) => fechaCorta(v.fecha)).join(" · ") : "—"}
           </Dato>
           <Dato etiqueta="Frecuencia">{s.frecuencia ?? "—"}</Dato>
-          <Dato etiqueta="Ubicación">
-            {[sede?.nombre, sede?.direccion].filter(Boolean).join(" — ") || "—"}
-          </Dato>
+          <Dato etiqueta="Ubicación">{sede?.direccion ?? cliente?.direccion ?? "—"}</Dato>
         </dl>
       </section>
 
-      <section>
-        <h2 className="mb-2 font-semibold">Informe de servicios de control de plagas</h2>
-        <div className="overflow-x-auto print:overflow-visible">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-muted text-left">
-                {[
-                  "No.",
-                  "Área observada",
-                  "Fecha servicio",
-                  "Turno",
-                  "Hallazgos detectados durante el servicio técnico",
-                  "Evidencia (imágenes)",
-                  "Recomendaciones técnicas inmediatas",
-                  "Supervisor técnico",
-                  "Personal receptor del servicio",
-                ].map((t) => (
-                  <th key={t} className="border p-2 align-top">{t}</th>
+      {visitas.map((v, n) => (
+        <section key={v.id}>
+          <h2 className="mb-2 font-semibold">
+            Informe visita {n + 1} <span className="font-normal text-muted-foreground">· {fechaCorta(v.fecha)}</span>
+          </h2>
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-muted text-left">
+                  {[
+                    "No.",
+                    "Área observada",
+                    "Hallazgos detectados durante visita técnica",
+                    "Recomendaciones técnicas inmediatas",
+                    "Status plan de acción - Fecha",
+                    "Responsable",
+                    "Observaciones",
+                  ].map((t) => (
+                    <th key={t} className="border p-2 align-top">{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(v.hallazgos ?? []).map((h: any, i: number) => (
+                  <tr key={h.id} className="break-inside-avoid align-top">
+                    <td className="border p-2">{i + 1}</td>
+                    <td className="border p-2">{h.areas?.nombre}</td>
+                    <td className="border p-2">{h.hallazgo}</td>
+                    <td className="border p-2">{h.recomendacion ?? "—"}</td>
+                    <td className="border p-2">{textoPlan(h)}</td>
+                    <td className="border p-2">{h.plan_responsable ?? "—"}</td>
+                    <td className="border p-2">{h.plan_observaciones ?? "—"}</td>
+                  </tr>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map(({ v, h }, i) => (
-                <tr key={h.id} className="break-inside-avoid align-top">
-                  <td className="border p-2">{i + 1}</td>
-                  <td className="border p-2">{h.areas?.nombre}</td>
-                  <td className="border p-2 whitespace-nowrap">{fechaCorta(v.fecha)}</td>
-                  <td className="border p-2">{TURNOS[v.turno]}</td>
-                  <td className="border p-2">{h.hallazgo}</td>
-                  <td className="border p-2">
-                    <div className="flex flex-wrap gap-1">
-                      {h.hallazgo_fotos?.map((f: any) => {
-                        const url = urls.get(f.storage_path);
-                        return url ? (
-                          <img key={f.id} src={url} alt="Evidencia" className="h-20 w-20 rounded border object-cover" />
-                        ) : null;
-                      })}
-                    </div>
-                  </td>
-                  <td className="border p-2">{h.recomendacion ?? "—"}</td>
-                  <td className="border p-2">{h.supervisor_id ? (nombres.get(h.supervisor_id) ?? "—") : "—"}</td>
-                  <td className="border p-2">{h.receptor_nombre ?? "—"}</td>
-                </tr>
-              ))}
-              {!filas.length && (
-                <tr>
-                  <td colSpan={9} className="border p-3 text-center text-muted-foreground">
-                    No se registraron hallazgos en este servicio.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                {!v.hallazgos?.length && (
+                  <tr>
+                    <td colSpan={7} className="border p-3 text-center text-muted-foreground">
+                      No se registraron hallazgos en esta visita.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+
+      {fotosPorVisita.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-semibold">Fotos día de la fumigación</h2>
+          <div className="flex flex-col gap-3">
+            {fotosPorVisita.map(({ v, n, fotos }) => (
+              <div key={v.id} className="break-inside-avoid">
+                <p className="mb-1 text-xs text-muted-foreground">
+                  Visita {n + 1} · {fechaCorta(v.fecha)}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {fotos.map((f: any) => (
+                    <img
+                      key={f.id}
+                      src={urls.get(f.storage_path)}
+                      alt="Foto del día de la fumigación"
+                      className="h-32 w-32 rounded border object-cover"
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {aplicaciones.length > 0 && (
         <section>

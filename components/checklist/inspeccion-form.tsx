@@ -14,6 +14,7 @@ import {
   horaDe,
   progreso,
   validarInspeccion,
+  type AreaSede,
   type DatosInspeccion,
   type ErrorInspeccion,
   type FirmaForm,
@@ -36,6 +37,7 @@ export function InspeccionForm({
   inicial,
   sedes,
   lideres,
+  areasSede,
   fechaHora,
   firmaUrls,
   fotoUrls = {},
@@ -46,6 +48,8 @@ export function InspeccionForm({
   inicial: DatosInspeccion;
   sedes: OpcionCombo[];
   lideres: OpcionCombo[];
+  /** Áreas reales de las sedes: cada sección ofrece las de la sede elegida con su mismo tipo de área. */
+  areasSede: AreaSede[];
   fechaHora: string | null;
   firmaUrls: Vistas;
   fotoUrls?: Record<string, string>;
@@ -211,7 +215,9 @@ export function InspeccionForm({
               etiqueta="Lugar"
               opciones={sedes}
               valor={datos.sede_id}
-              onCambio={(v) => setDatos((d) => ({ ...d, sede_id: Number(v) }))}
+              onCambio={(v) =>
+                setDatos((d) => ({ ...d, sede_id: Number(v), areas: d.areas.map((a) => ({ ...a, area_id: null })) }))
+              }
               placeholder="Cliente · Sede"
               deshabilitado={bloqueado}
               error={errorDe("sede")}
@@ -249,6 +255,8 @@ export function InspeccionForm({
           onAlternar={() => setAbiertas((a) => a.map((x, j) => (j === i ? !x : x)))}
           onCambioItem={(j, c) => cambiarItem(i, j, c)}
           onNoAplica={(v) => cambiarNoAplica(i, v)}
+          opcionesArea={areasSede.filter((a) => a.sede_id === datos.sede_id && a.tipo_area_id === area.tipo_area_id)}
+          onArea={(areaId) => setDatos((d) => ({ ...d, areas: d.areas.map((x, j) => (j === i ? { ...x, area_id: areaId } : x)) }))}
           soloLectura={bloqueado}
           errores={errores}
           fotoUrls={urlsFotos}

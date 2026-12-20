@@ -32,7 +32,7 @@ async function Catalogo() {
       />
 
       <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
-        Los cambios en la descripción de un ítem también se ven en las evaluaciones ya realizadas. Para
+        Los cambios en la descripción de un ítem también se ven en las inspecciones nuevas; las ya realizadas conservan el texto con que se hicieron. Para
         ítems que ya no aplican, es mejor crear uno nuevo que reescribir el existente.
       </p>
 

@@ -55,21 +55,21 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
     ];
   }
 
-  if (seccion === "evaluaciones") {
+  if (seccion === "inspecciones") {
     return [
-      { titulo: "Fecha", clase: "whitespace-nowrap", celda: (e) => fechaCorta(e.fecha) },
-      { titulo: "Evaluación", clase: "whitespace-nowrap font-medium", celda: (e) => `#${e.id}` },
+      { titulo: "Fecha", clase: "whitespace-nowrap", celda: (e) => fechaCorta(e.fecha_hora) },
+      { titulo: "Inspección", clase: "whitespace-nowrap font-medium", celda: (e) => e.numero ?? `#${e.id}` },
       { titulo: "Cliente / Sede", celda: (e) => clienteSede(e.clientes?.nombre, e.sedes?.nombre) },
-      { titulo: "Team líder", desde: "md", celda: (e) => e.perfiles?.nombre ?? "—" },
+      { titulo: "Team líder", desde: "md", celda: (e) => e.team_leader_nombre ?? "—" },
       {
         titulo: "Estado",
         celda: (e) => (
           <span
             className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${
-              e.completada ? "bg-success text-success-foreground" : "bg-info text-info-foreground"
+              e.estado === "finalizada" ? "bg-success text-success-foreground" : "bg-info text-info-foreground"
             }`}
           >
-            {e.completada ? "Completada" : "En curso"}
+            {e.estado === "finalizada" ? "Finalizada" : "Borrador"}
           </span>
         ),
       },
@@ -79,7 +79,7 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
         derecha: true,
         celda: (e) => (
           <Acciones>
-            <AccionIcono href={`/evaluaciones/${e.id}`} titulo={`Ver evaluación #${e.id}`} icono={Eye} />
+            <AccionIcono href={`/checklist/${e.id}`} titulo={`Ver inspección ${e.numero ?? `#${e.id}`}`} icono={Eye} />
           </Acciones>
         ),
       },
@@ -150,8 +150,8 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
   ];
 }
 
-const ICONOS = { solicitudes: ClipboardList, evaluaciones: ClipboardCheck, servicios: SprayCan, facturacion: Receipt } as const;
-const COLORES = { solicitudes: "warning", evaluaciones: "info", servicios: "success", facturacion: "primary" } as const;
+const ICONOS = { solicitudes: ClipboardList, inspecciones: ClipboardCheck, servicios: SprayCan, facturacion: Receipt } as const;
+const COLORES = { solicitudes: "warning", inspecciones: "info", servicios: "success", facturacion: "primary" } as const;
 
 async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
@@ -189,7 +189,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Operaciones realizadas"
-        subtitulo="Solicitudes, evaluaciones, visitas de servicio y facturación del período, cada una por su cuenta y ordenadas por fecha."
+        subtitulo="Solicitudes, inspecciones, visitas de servicio y facturación del período, cada una por su cuenta y ordenadas por fecha."
         migas={[{ texto: "Operaciones" }]}
         acciones={
           <div className="flex flex-wrap gap-2">

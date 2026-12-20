@@ -1,26 +1,34 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Download } from "lucide-react";
+import Link from "next/link";
+import { Download, Wrench } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { cargarCatalogo } from "@/lib/checklist-datos";
-import { fechaDe, fechaHoraDe, type DatosInspeccion } from "@/lib/checklist";
+import { fechaDe, fechaHoraDe, itemsConNo, type AreaSede, type DatosInspeccion } from "@/lib/checklist";
+import { candidatosVinculo } from "@/lib/vinculos";
+import { AvisoError } from "@/components/layout/aviso-error";
+import { SelectorVinculo } from "@/components/layout/selector-vinculo";
 import { BotonVistaPrevia } from "@/components/layout/vista-previa";
 import { ContentHeader } from "@/components/layout/content-header";
 import { Card } from "@/components/layout/card";
 import { EnviarInspeccion } from "@/components/checklist/enviar-inspeccion";
 import { InspeccionForm } from "@/components/checklist/inspeccion-form";
+import { asociarSolicitudInspeccion } from "../acciones";
+import { crearServicioDesdeInspeccion } from "../servicios";
 
-async function Contenido({ params }: { params: Promise<{ id: string }> }) {
+async function Contenido({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const { id } = await params;
+  const { error } = await searchParams;
   const inspeccionId = Number(id);
   if (!Number.isInteger(inspeccionId) || inspeccionId <= 0) notFound();
 
-  const { supabase, esEmpleado } = await requireSesion();
+  const { supabase, perfil, esEmpleado } = await requireSesion();
+  const gestor = perfil.rol === "admin" || perfil.rol === "supervisor";
 
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, sede_id, team_leader_id, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_areas(id, tipo_area_id, area_nombre, no_aplica, orden, inspeccion_items(id, item_id, item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, sede_id, cliente_id, solicitud_id, team_leader_id, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_areas(id, tipo_area_id, area_id, areas(id, sede_id, tipo_area_id, nombre), area_nombre, no_aplica, orden, inspeccion_items(id, item_id, item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", inspeccionId)
     .maybeSingle();
@@ -37,6 +45,7 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
     .sort((a, b) => a.orden - b.orden)
     .map((a) => ({
       tipo_area_id: a.tipo_area_id as number | null,
+      area_id: (a.area_id ?? null) as number | null,
       area_nombre: a.area_nombre as string,
       no_aplica: a.no_aplica as boolean,
       items: [...(a.inspeccion_items as any[])]
@@ -49,6 +58,19 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           fotos: [...it.inspeccion_item_fotos].sort((f: any, g: any) => f.id - g.id).map((f: any) => f.storage_path as string),
         })),
     }));
+
+  const areasSede: AreaSede[] = catalogo
+    ? catalogo.areasSede
+    : ((i.inspeccion_areas ?? []) as any[]).filter((a) => a.areas).map((a) => a.areas as AreaSede);
+
+  const [solicitudes, servicioExistente] = esEmpleado
+    ? await Promise.all([
+        gestor ? candidatosVinculo(supabase, "solicitudes", i.cliente_id) : Promise.resolve([]),
+        supabase.from("servicios").select("id").eq("inspeccion_id", i.id).limit(1).maybeSingle(),
+      ])
+    : [[], { data: null }];
+  const servicioId = servicioExistente.data?.id ?? null;
+  const puedeCrearServicio = gestor && finalizada && itemsConNo(areas) > 0;
 
   const rutas = [i.firma_realizo_url, i.firma_recibio_url, ...areas.flatMap((a) => a.items.flatMap((it) => it.fotos))].filter(Boolean) as string[];
   const urls = new Map<string, string>();
@@ -111,8 +133,50 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
           ) : undefined
         }
       />
+      <AvisoError mensaje={error} />
+      {esEmpleado && (
+        <Card titulo="Relacionado">
+          <div className="flex flex-col gap-3 text-sm">
+            <div className="flex flex-wrap items-center gap-4">
+              {i.solicitud_id ? (
+                <Link href={`/solicitudes/${i.solicitud_id}`} className="text-primary hover:underline">
+                  Solicitud #{i.solicitud_id}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">Sin solicitud asociada.</span>
+              )}
+              {servicioId && (
+                <Link href={`/servicios/${servicioId}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                  <Wrench className="h-4 w-4" /> Ver servicio #{servicioId}
+                </Link>
+              )}
+              {puedeCrearServicio && !servicioId && (
+                <form action={crearServicioDesdeInspeccion}>
+                  <input type="hidden" name="inspeccion_id" value={i.id} />
+                  <button className="inline-flex cursor-pointer items-center gap-1 rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:opacity-90">
+                    <Wrench className="h-4 w-4" /> Crear servicio
+                  </button>
+                </form>
+              )}
+            </div>
+            {gestor && (
+              <form action={asociarSolicitudInspeccion} className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                <input type="hidden" name="inspeccion_id" value={i.id} />
+                <SelectorVinculo
+                  nombre="solicitud_id"
+                  opciones={solicitudes}
+                  valor={i.solicitud_id ?? null}
+                  className="h-11 w-full rounded border bg-card px-3"
+                />
+                <button className="cursor-pointer rounded border bg-card px-3 py-2 text-sm hover:bg-accent">Guardar vínculo</button>
+              </form>
+            )}
+          </div>
+        </Card>
+      )}
       <InspeccionForm
         inspeccionId={i.id}
+        areasSede={areasSede}
         numero={i.numero}
         fechaHora={i.fecha_hora}
         inicial={inicial}
@@ -150,10 +214,16 @@ async function Contenido({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function ChecklistDetallePage({ params }: { params: Promise<{ id: string }> }) {
+export default function ChecklistDetallePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Cargando...</p>}>
-      <Contenido params={params} />
+      <Contenido params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
