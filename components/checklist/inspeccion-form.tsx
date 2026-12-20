@@ -207,7 +207,7 @@ export function InspeccionForm({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${soloLectura ? "" : "pb-24"}`}>
       <div id="encabezado" className="scroll-mt-20 md:sticky md:top-14 md:z-10">
         <Card>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -316,24 +316,28 @@ export function InspeccionForm({
       )}
 
       {!soloLectura && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={() => guardar(false)}
-            disabled={pendiente || subiendo !== null || subiendoFoto !== null}
-            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded border bg-card px-5 hover:bg-accent disabled:opacity-50"
-          >
-            <Save className="h-4 w-4" /> {pendiente ? "Guardando..." : "Guardar borrador"}
-          </button>
+        <>
+          <div className="flex sm:justify-end">
+            <button
+              type="button"
+              onClick={() => guardar(false)}
+              disabled={pendiente || subiendo !== null || subiendoFoto !== null}
+              className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded border bg-card px-5 hover:bg-accent disabled:opacity-50 sm:w-auto"
+            >
+              <Save className="h-4 w-4" /> {pendiente ? "Guardando..." : "Guardar borrador"}
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => guardar(true)}
             disabled={pendiente || subiendo !== null || subiendoFoto !== null}
-            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded bg-primary px-5 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            title="Finalizar inspección"
+            aria-label="Finalizar inspección"
+            className="fixed bottom-5 right-5 z-40 inline-flex h-14 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 font-medium text-primary-foreground shadow-xl ring-4 ring-white/70 hover:opacity-90 disabled:opacity-50"
           >
-            <CheckCircle2 className="h-4 w-4" /> Finalizar inspección
+            <CheckCircle2 className="h-5 w-5" /> Finalizar inspección
           </button>
-        </div>
+        </>
       )}
     </div>
   );
