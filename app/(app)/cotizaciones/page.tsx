@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Download, Eye, FileSearch } from "lucide-react";
+import { Download, Eye, FileSearch, Plus } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { ESTADOS_COTIZACION, EstadoCotizacionBadge, fechaCorta, moneda } from "@/lib/fumi";
 import {
@@ -33,14 +34,14 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("cotizaciones")
-    .select("id, numero, fecha, total, estado, solicitudes!inner(id, cliente_id, clientes(nombre), sedes(nombre))", {
+    .select("id, numero, fecha, total, estado, solicitud_id, cliente_id, clientes(nombre), sedes(nombre)", {
       count: "exact",
     })
     .order("id", { ascending: false })
     .range(filas.desde, filas.hasta);
 
   if (estado) consulta = consulta.eq("estado", estado);
-  if (cliente) consulta = consulta.eq("solicitudes.cliente_id", cliente);
+  if (cliente) consulta = consulta.eq("cliente_id", cliente);
   if (b.desde) consulta = consulta.gte("fecha", b.desde);
   if (b.hasta) consulta = consulta.lte("fecha", b.hasta);
   const q = limpiarBusqueda(b.q);
@@ -67,12 +68,12 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       titulo: esAdmin ? "Cliente / Sede" : "Sede",
       celda: (c) => (
         <>
-          {esAdmin && <span className="block font-medium">{c.solicitudes?.clientes?.nombre}</span>}
-          <span className={esAdmin ? "text-xs text-muted-foreground" : "font-medium"}>{c.solicitudes?.sedes?.nombre}</span>
+          {esAdmin && <span className="block font-medium">{c.clientes?.nombre}</span>}
+          <span className={esAdmin ? "text-xs text-muted-foreground" : "font-medium"}>{c.sedes?.nombre ?? "—"}</span>
         </>
       ),
     },
-    { titulo: "Solicitud", desde: "md", clase: "whitespace-nowrap", celda: (c) => `#${c.solicitudes?.id}` },
+    { titulo: "Solicitud", desde: "md", clase: "whitespace-nowrap", celda: (c) => (c.solicitud_id ? `#${c.solicitud_id}` : "—") },
     { titulo: "Fecha", desde: "sm", clase: "whitespace-nowrap", celda: (c) => fechaCorta(c.fecha) },
     { titulo: "Total", derecha: true, clase: "whitespace-nowrap", celda: (c) => moneda(c.total) },
     { titulo: "Estado", celda: (c) => <EstadoCotizacionBadge estado={c.estado} /> },
@@ -94,8 +95,18 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo={esAdmin ? "Cotizaciones" : "Mis cotizaciones"}
-        subtitulo={esAdmin ? "Se crean desde una solicitud evaluada." : undefined}
+        subtitulo={esAdmin ? "Cada cotización es independiente; se puede asociar a una solicitud o evaluación." : undefined}
         migas={[{ texto: "Cotizaciones" }]}
+        acciones={
+          esAdmin ? (
+            <Link
+              href={`${RUTA}/nueva`}
+              className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" /> Nueva cotización
+            </Link>
+          ) : undefined
+        }
       />
 
       <FiltrosLista

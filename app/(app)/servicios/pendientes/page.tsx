@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Eye, FileSignature, Receipt, SprayCan, Wallet } from "lucide-react";
+import { Eye, Receipt, SprayCan, Wallet } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { DIAS_ALERTA_SIN_DOCUMENTO } from "@/lib/documentacion";
 import { fechaCorta } from "@/lib/fumi";
@@ -78,12 +78,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (f) => (
         <Acciones>
           <AccionIcono href={`/servicios/${f.servicio_id}`} titulo={`Ver servicio #${f.servicio_id}`} icono={Eye} />
-          {esAdmin && f.solicitud_id && (
-            <>
-              <AccionIcono href={`/solicitudes/${f.solicitud_id}?paso=cotizacion`} titulo="Crear la cotización" icono={FileSignature} />
-              <AccionIcono href={`/solicitudes/${f.solicitud_id}?paso=factura`} titulo="Crear la factura" icono={Receipt} />
-            </>
-          )}
+          {esAdmin && <AccionIcono href="/facturas" titulo="Ir a facturas para asociar una" icono={Receipt} />}
         </Acciones>
       ),
     },
@@ -116,15 +111,15 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   return (
     <>
       <ContentHeader
-        titulo="Pendientes de documentar y facturar"
-        subtitulo={`Servicios ejecutados sin cotización ni factura (alerta pasados ${DIAS_ALERTA_SIN_DOCUMENTO} días) y visitas realizadas que aún no se cobran.`}
+        titulo="Pendientes de facturar"
+        subtitulo={`Servicios anteriores ejecutados sin factura (alerta pasados ${DIAS_ALERTA_SIN_DOCUMENTO} días) y visitas realizadas de contrato que aún no se cobran.`}
         migas={[{ texto: "Servicios", href: "/servicios" }, { texto: "Pendientes" }]}
       />
 
       <div className="grid grid-cols-2 gap-4">
         <SmallBox
           valor={porDocumentar.count ?? 0}
-          titulo="Servicios por documentar"
+          titulo="Servicios sin factura (anteriores)"
           icono={SprayCan}
           color="warning"
           href={hrefLista(RUTA, b, { seccion: "servicios", cliente }, 1)}

@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("id, numero, fecha, estado, periodo_desde, periodo_hasta, ncf, ncf_tipo, ncf_vence, subtotal, impuesto_pct, impuesto, total, clientes(nombre, rnc, direccion), contratos(nombre), solicitudes(id, sedes(nombre))")
+    .select("id, numero, fecha, estado, periodo_desde, periodo_hasta, ncf, ncf_tipo, ncf_vence, subtotal, impuesto_pct, impuesto, total, clientes(nombre, rnc, direccion), contratos(nombre), solicitud_id, sedes(nombre)")
     .eq("id", facturaId)
     .single();
   if (!f) notFound();
@@ -26,7 +26,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .eq("factura_id", f.id)
     .order("id");
 
-  const sol: any = f.solicitudes;
   const datos: DatosFactura = {
     id: f.id,
     numero: f.numero,
@@ -41,8 +40,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       rnc: (f.clientes as any)?.rnc ?? null,
       direccion: (f.clientes as any)?.direccion ?? null,
     },
-    sede: sol?.sedes?.nombre ?? null,
-    solicitudId: sol?.id ?? null,
+    sede: (f.sedes as any)?.nombre ?? null,
+    solicitudId: f.solicitud_id ?? null,
     contrato: (f.contratos as any)?.nombre ?? null,
     periodo: f.periodo_desde && f.periodo_hasta ? `${fechaCorta(f.periodo_desde)} al ${fechaCorta(f.periodo_hasta)}` : null,
     ncf: f.ncf,

@@ -14,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const { data: c } = await supabase
     .from("cotizaciones")
-    .select("id, numero, fecha, vigencia_dias, estado, notas, subtotal, impuesto_pct, impuesto, total, solicitudes(id, clientes(nombre, rnc, direccion), sedes(nombre))")
+    .select("id, numero, fecha, vigencia_dias, estado, notas, subtotal, impuesto_pct, impuesto, total, solicitud_id, clientes(nombre, rnc, direccion), sedes(nombre)")
     .eq("id", cotizacionId)
     .single();
   if (!c) notFound();
@@ -28,7 +28,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const vence = new Date(`${c.fecha}T00:00:00Z`);
   vence.setUTCDate(vence.getUTCDate() + Number(c.vigencia_dias));
 
-  const sol: any = c.solicitudes;
+  const cli: any = c.clientes;
+  const sede: any = c.sedes;
   const datos: DatosCotizacion = {
     id: c.id,
     numero: c.numero,
@@ -42,12 +43,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     impuesto: Number(c.impuesto),
     total: Number(c.total),
     cliente: {
-      nombre: sol?.clientes?.nombre ?? "—",
-      rnc: sol?.clientes?.rnc ?? null,
-      direccion: sol?.clientes?.direccion ?? null,
+      nombre: cli?.nombre ?? "—",
+      rnc: cli?.rnc ?? null,
+      direccion: cli?.direccion ?? null,
     },
-    sede: sol?.sedes?.nombre ?? null,
-    solicitudId: sol?.id,
+    sede: sede?.nombre ?? null,
+    solicitudId: c.solicitud_id ?? null,
     lineas: (lineas ?? []).map((l: any) => ({
       descripcion: l.descripcion,
       cantidad: Number(l.cantidad),

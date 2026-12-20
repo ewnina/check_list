@@ -3,9 +3,13 @@
 Base de datos en **Supabase (Postgres 17)**, esquema `public`.
 El script que la crea es `esquema_fumigacion.sql`.
 
-## Flujo y tablas por etapa
+## Procesos independientes (`migracion_independiente.sql`)
 
-| Etapa | Tablas |
+Evaluación, cotización, factura y servicio **no dependen unos de otros**. Cada documento lleva su propio `cliente_id` (obligatorio) y `sede_id` (opcional); `solicitud_id`, `evaluacion_id`, `cotizacion_id`, `factura_id` y `contrato_id` son vínculos **opcionales** que se asocian a mano y deben ser del mismo cliente (lo validan triggers). Ningún proceso cambia el estado de otro: `solicitudes.estado` ya no avanza solo, y `facturada` y `en_servicio` quedan sin uso. La condición de un servicio nueva es `independiente`; `factura`, `contrato` y `sin_documento` se conservan para los datos existentes y los contratos. La tabla de abajo lista las tablas por proceso, no un orden obligatorio.
+
+## Tablas por proceso
+
+| Proceso | Tablas |
 |---|---|
 | Catálogos | `tipos_area`, `checklist_items` |
 | Clientes y usuarios | `clientes`, `sedes`, `areas`, `perfiles` |
@@ -80,11 +84,7 @@ erDiagram
 | `turno` | `dia`, `noche` |
 | `estado_factura` | `borrador`, `emitida`, `pagada`, `anulada` |
 
-**Ciclo de una solicitud:**
-```
-pendiente → en_evaluacion → evaluada → facturada → en_servicio → completada
-     └──────────────────────────── cancelada ───────────────────────────┘
-```
+**Estado de una solicitud:** se cambia a mano (admin y supervisor). Valores en uso: `pendiente`, `en_evaluacion`, `evaluada`, `completada`, `cancelada`. `facturada` y `en_servicio` siguen en el enum pero ya no se asignan.
 
 ---
 
@@ -230,12 +230,14 @@ Encabezado del checklist (Lugar, Team Líder, Fecha, Hora).
 | Columna | Tipo | Nulo | Default | Notas |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
-| `solicitud_id` | bigint | no | | FK → `solicitudes.id` (on delete cascade) |
+| `solicitud_id` | bigint | sí | | FK → `solicitudes.id` (on delete cascade); vínculo opcional |
+| `cliente_id` | bigint | no | | FK → `clientes.id`; completado desde la solicitud si falta (`migracion_independiente.sql`) |
+| `sede_id` | bigint | sí | | FK → `sedes.id`; debe ser del cliente |
 | `team_lider_id` | uuid | sí | | FK → `perfiles.id` |
 | `fecha` | date | no | `current_date` | |
 | `hora` | time | sí | | |
 | `observaciones_generales` | text | sí | | |
-| `completada` | boolean | sí | `false` | Al finalizar, la solicitud pasa a `evaluada` |
+| `completada` | boolean | sí | `false` | Al finalizar queda completada; ya no cambia el estado de la solicitud |
 
 ### `evaluacion_respuestas`
 Una fila por cada ítem del checklist en cada área.
@@ -260,8 +262,9 @@ Una fila por cada ítem del checklist en cada área.
 | Columna | Tipo | Nulo | Default | Notas |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
-| `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; null en facturas de contrato (debe haber solicitud o contrato) |
+| `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; vínculo opcional |
 | `cliente_id` | bigint | no | | FK → `clientes.id`; completado y validado por trigger |
+| `sede_id` | bigint | sí | | FK → `sedes.id`; debe ser del cliente (`migracion_independiente.sql`) |
 | `contrato_id` | bigint | sí | | FK → `contratos.id` |
 | `periodo_desde` / `periodo_hasta` | date | sí | | Período facturado de un contrato; único por contrato mientras la factura no esté anulada |
 | `numero` | text | sí | `siguiente_numero_factura()` | Único; número interno correlativo `FC-0000001` (`migracion_ncf.sql`; las anteriores quedaron como `FAC-000X`) |
@@ -291,15 +294,18 @@ Una fila por cada ítem del checklist en cada área.
 > Hay que actualizar `facturas.subtotal` con la suma de `factura_lineas.importe` cada vez que cambien las líneas.
 > `facturas.cotizacion_id` (FK → `cotizaciones.id`, nullable) guarda la cotización aprobada de la que salió la factura; las líneas se copian de ella.
 
-## 2b. Cotización (entre evaluación y factura)
+## 2b. Cotización
 
-Flujo: `borrador` → `enviada` → `aprobada` / `rechazada` (o `anulada`). Solo una cotización vigente (borrador, enviada o aprobada) por solicitud. La factura solo se genera desde una cotización `aprobada`.
+Estados propios: `borrador` → `enviada` → `aprobada` / `rechazada` (o `anulada`). Es independiente de la evaluación y de la factura; se puede asociar a una solicitud o evaluación de forma opcional.
 
 ### `cotizaciones`
 | Columna | Tipo | Nulo | Default | Notas |
 |---|---|---|---|---|
 | `id` | bigint | no | identity | PK |
-| `solicitud_id` | bigint | no | | FK → `solicitudes.id` |
+| `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; vínculo opcional |
+| `evaluacion_id` | bigint | sí | | FK → `evaluaciones.id` (on delete set null); vínculo opcional |
+| `cliente_id` | bigint | no | | FK → `clientes.id`; completado desde la solicitud o evaluación si falta |
+| `sede_id` | bigint | sí | | FK → `sedes.id`; debe ser del cliente |
 | `numero` | text | sí | `siguiente_numero_cotizacion()` | Único; `CT-0000001` |
 | `fecha` | date | no | `current_date` | |
 | `vigencia_dias` | int | no | `15` | 1 a 365; vence `fecha + vigencia_dias` |
@@ -351,7 +357,7 @@ Encabezado del *Reporte de visita control de plagas*.
 | `solicitud_id` | bigint | sí | | FK → `solicitudes.id`; null en servicios de contrato |
 | `contrato_id` | bigint | sí | | FK → `contratos.id` |
 | `periodo` | date | sí | | Primer día del mes del servicio de contrato |
-| `condicion` | text | no | `'factura'` | `factura`, `contrato` o `sin_documento`. `factura` exige `factura_id`; `contrato` exige contrato y período. Un `sin_documento` conserva su condición aunque luego se documente; «por documentar» = `sin_documento` con `factura_id` nulo |
+| `condicion` | text | no | `'independiente'` | `independiente` (nuevo), `factura`, `contrato` o `sin_documento`. Ya no se exige `factura_id`; `contrato` exige contrato y período. Un `sin_documento` conserva su condición aunque luego se documente; «por documentar» = `sin_documento` con `factura_id` nulo |
 | `resumen_enviado_at` | timestamptz | sí | | Cuándo se envió el resumen al cliente |
 | `created_at` | timestamptz | sí | `now()` | |
 
@@ -538,7 +544,8 @@ PK (`actividad_id`, `perfil_id`); FK → `actividades.id` (on delete cascade) y 
 | `nombres_servicio(p_servicio)` | `table(perfil_id, nombre)` | Nombres del personal y supervisores de un servicio; empleados siempre, clientes solo de sus servicios con factura no borrador |
 | `servicio_de_contrato(p_contrato, p_sede, p_periodo)` | `bigint` | Solo admin y supervisor. Devuelve o crea el servicio `contrato` de un mes y sede; valida contrato activo, vigencia y sede del cliente; falla si el servicio del mes ya está terminado (`migracion_contratos_fase2.sql`) |
 | `iniciar_servicio_autorizado(p_solicitud, p_motivo)` | `bigint` | Solo admin y supervisor. En una transacción crea el servicio `sin_documento` de una solicitud evaluada, registra la autorización y pasa la solicitud a `en_servicio` (`migracion_contratos_rls.sql`) |
-| `completar_cliente_factura()` / `completar_cliente_servicio()` | trigger function | Completan `cliente_id` si falta y rechazan que no coincida con la solicitud, el contrato o la factura |
+| `completar_origen_evaluacion()` / `completar_origen_cotizacion()` | trigger function | Completan `cliente_id` y `sede_id` desde la solicitud o evaluación asociada y rechazan vínculos de otro cliente o una sede ajena (`migracion_independiente.sql`) |
+| `completar_cliente_factura()` / `completar_cliente_servicio()` | trigger function | Completan `cliente_id` (y `sede_id` en la factura) si faltan y rechazan que no coincida con la solicitud, la cotización, el contrato o la factura. El servicio ya no hereda la solicitud de su factura |
 | `validar_solicitud_contrato()` | trigger function | El contrato de una solicitud debe ser del mismo cliente |
 | `liberar_visitas_factura()` | trigger function | Al anular una factura, pone `factura_id = null` en sus visitas |
 | `es_gestor()` | `boolean` | `true` si el usuario actual es admin o supervisor (escribe en la agenda) |
@@ -567,9 +574,9 @@ RLS está activo en **todas** las tablas.
 | `sedes` | select | `cliente_id = mi_cliente()` |
 | `areas` | select | Áreas de sus sedes |
 | `solicitudes` | select, **insert** | `cliente_id = mi_cliente()` |
-| `evaluaciones` | select | De sus solicitudes |
-| `facturas` | select | De sus solicitudes y `estado <> 'borrador'` |
-| `cotizaciones` | select | De sus solicitudes y `estado <> 'borrador'`; responde con `responder_cotizacion()` (no tiene update directo) |
+| `evaluaciones` | select | `cliente_id = mi_cliente()` |
+| `facturas` | select | `cliente_id = mi_cliente()` y `estado <> 'borrador'` |
+| `cotizaciones` | select | `cliente_id = mi_cliente()` y `estado <> 'borrador'`; responde con `responder_cotizacion()` (no tiene update directo) |
 | `cotizacion_lineas` | select | En cadena: solo si puede ver la cotización |
 | `factura_lineas`, `servicios`, `servicio_visitas`, `hallazgos`, `hallazgo_fotos`, `aplicaciones` | select | En cadena: solo si puede ver el registro padre |
 

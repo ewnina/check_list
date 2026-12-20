@@ -6,8 +6,10 @@ import { requireRol } from "@/lib/auth";
 import { EstadoCotizacionBadge, fechaCorta, moneda } from "@/lib/fumi";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { ContentHeader } from "@/components/layout/content-header";
+import { SelectorVinculo } from "@/components/layout/selector-vinculo";
 import { BotonVistaPrevia } from "@/components/layout/vista-previa";
-import { cambiarEstadoCotizacion, guardarCotizacion, responderCotizacion } from "../acciones";
+import { candidatosVinculo } from "@/lib/vinculos";
+import { asociarCotizacion, cambiarEstadoCotizacion, guardarCotizacion, responderCotizacion } from "../acciones";
 
 const campo = "border rounded px-3 py-2 bg-card w-full";
 
@@ -31,12 +33,12 @@ async function Detalle({
 
   const { data: c } = await supabase
     .from("cotizaciones")
-    .select("*, solicitudes(id, estado, clientes(nombre, rnc), sedes(nombre))")
+    .select("*, clientes(nombre, rnc), sedes(nombre)")
     .eq("id", Number(id))
     .single();
   if (!c) notFound();
 
-  const [{ data: lineas }, { data: facturas }] = await Promise.all([
+  const [{ data: lineas }, { data: facturas }, opcionesSolicitud, opcionesEvaluacion] = await Promise.all([
     supabase
       .from("cotizacion_lineas")
       .select("id, descripcion, cantidad, precio_unitario, importe")
@@ -45,9 +47,10 @@ async function Detalle({
     esAdmin
       ? supabase.from("facturas").select("id, numero, estado").eq("cotizacion_id", c.id).neq("estado", "anulada")
       : Promise.resolve({ data: [] as any[] }),
+    esAdmin ? candidatosVinculo(supabase, "solicitudes", c.cliente_id) : Promise.resolve([]),
+    esAdmin ? candidatosVinculo(supabase, "evaluaciones", c.cliente_id) : Promise.resolve([]),
   ]);
 
-  const sol = c.solicitudes;
   const editable = esAdmin && c.estado === "borrador";
   const vence = vencimiento(c.fecha, Number(c.vigencia_dias));
 
@@ -55,10 +58,10 @@ async function Detalle({
     <>
       <ContentHeader
         titulo={`Cotización ${c.numero ?? `#${c.id}`}`}
-        subtitulo={`${sol.clientes?.nombre} — ${sol.sedes?.nombre}`}
+        subtitulo={`${c.clientes?.nombre}${c.sedes?.nombre ? ` — ${c.sedes.nombre}` : ""}`}
         migas={[
           { texto: esAdmin ? "Cotizaciones" : "Mis cotizaciones", href: "/cotizaciones" },
-          { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}?paso=cotizacion` },
+          { texto: c.numero ?? `#${c.id}` },
         ]}
         acciones={
           <div className="flex flex-wrap items-center gap-2">
@@ -75,12 +78,6 @@ async function Detalle({
       />
 
       <AvisoError mensaje={error} />
-
-      {esAdmin && ["en_servicio", "completada"].includes((sol as any).estado) && c.estado !== "anulada" && (
-        <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
-          El servicio ya fue ejecutado: esta cotización es retroactiva.
-        </p>
-      )}
 
       {c.estado === "rechazada" && (
         <p className="rounded border border-danger bg-danger/10 p-3 text-sm">
@@ -256,14 +253,43 @@ async function Detalle({
             </>
           ) : (
             <>
-              Siguiente paso:{" "}
-              <Link href={`/solicitudes/${sol.id}?paso=factura`} className="text-primary hover:underline">
-                generar la factura desde esta cotización
-              </Link>
-              .
+              <Link href={`/facturas/nueva?cotizacion=${c.id}`} className="text-primary hover:underline">
+                Crear una factura desde esta cotización
+              </Link>{" "}
+              (opcional).
             </>
           )}
         </p>
+      )}
+
+      {esAdmin && (
+        <form action={asociarCotizacion} className="flex flex-col gap-3 rounded bg-card p-4 text-sm shadow-card">
+          <input type="hidden" name="cotizacion_id" value={c.id} />
+          <p className="font-medium">Asociar a (opcional)</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1">
+              Solicitud
+              <SelectorVinculo nombre="solicitud_id" opciones={opcionesSolicitud} valor={c.solicitud_id} className={campo} />
+            </label>
+            <label className="flex flex-col gap-1">
+              Evaluación
+              <SelectorVinculo nombre="evaluacion_id" opciones={opcionesEvaluacion} valor={c.evaluacion_id} className={campo} />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <button className="cursor-pointer rounded border bg-card px-4 py-2 hover:bg-accent">Guardar asociación</button>
+            {c.solicitud_id && (
+              <Link href={`/solicitudes/${c.solicitud_id}`} className="text-primary hover:underline">
+                Ver solicitud #{c.solicitud_id}
+              </Link>
+            )}
+            {c.evaluacion_id && (
+              <Link href={`/evaluaciones/${c.evaluacion_id}`} className="text-primary hover:underline">
+                Ver evaluación #{c.evaluacion_id}
+              </Link>
+            )}
+          </div>
+        </form>
       )}
 
       {!esAdmin && c.estado === "enviada" && (

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { fallo, idDe, rechazar, requireRol } from "@/lib/auth";
+import { idOpcional, validarVinculo } from "@/lib/vinculos";
 
 type Supabase = Awaited<ReturnType<typeof requireRol>>["supabase"];
 
@@ -26,85 +27,113 @@ async function recalcularSubtotal(supabase: Supabase, cotizacionId: number) {
   if (e2) fallo("cotizacion/recalcularSubtotal/update", e2);
 }
 
-export async function generarCotizacion(formData: FormData) {
+// El campo `destino` llega como "<cliente_id>:<sede_id>"; la sede puede ir vacía.
+function leerDestino(formData: FormData) {
+  const [c, s = ""] = String(formData.get("destino") ?? "").split(":");
+  const clienteId = Number(c);
+  const sedeId = s ? Number(s) : null;
+  if (!Number.isInteger(clienteId) || clienteId <= 0) return null;
+  if (sedeId !== null && (!Number.isInteger(sedeId) || sedeId <= 0)) return null;
+  return { clienteId, sedeId };
+}
+
+/** Crea una cotización independiente. Solicitud y evaluación son vínculos opcionales del mismo cliente. */
+export async function crearCotizacion(formData: FormData) {
   const { supabase } = await requireRol("admin");
-  const solicitudId = idDe(formData, "solicitud_id");
-  const volver = `/solicitudes/${solicitudId}?paso=cotizacion`;
+  const ruta = "/cotizaciones/nueva";
 
-  const { data: solicitud, error: eSolicitud } = await supabase
-    .from("solicitudes")
-    .select("estado, contrato_id")
-    .eq("id", solicitudId)
-    .single();
-  if (eSolicitud) fallo("generarCotizacion/solicitud", eSolicitud);
-  if (solicitud.contrato_id) rechazar(volver, "Las solicitudes de contrato no llevan cotización.");
-  // Se puede cotizar después de ejecutar el servicio (cotización retroactiva).
-  if (!["evaluada", "en_servicio", "completada"].includes(solicitud.estado)) {
-    rechazar(volver, "La solicitud no está lista para cotizar: debe estar evaluada.");
+  const destino = leerDestino(formData);
+  if (!destino) rechazar(ruta, "Elige el cliente y la sede de la cotización.");
+  const { clienteId, sedeId } = destino;
+
+  const { data: cliente } = await supabase.from("clientes").select("id").eq("id", clienteId).maybeSingle();
+  if (!cliente) rechazar(ruta, "Cliente no encontrado.");
+  if (sedeId) {
+    const { data: sede } = await supabase.from("sedes").select("id").eq("id", sedeId).eq("cliente_id", clienteId).maybeSingle();
+    if (!sede) rechazar(ruta, "La sede no pertenece al cliente.");
   }
 
-  const { data: vigentes, error: eVigentes } = await supabase
+  const solicitudCruda = idOpcional(formData, "solicitud_id");
+  const evaluacionCruda = idOpcional(formData, "evaluacion_id");
+  const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, clienteId);
+  const evaluacionId = await validarVinculo(supabase, "evaluaciones", evaluacionCruda, clienteId);
+  if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no es de este cliente.");
+  if (evaluacionCruda && !evaluacionId) rechazar(ruta, "La evaluación elegida no es de este cliente.");
+
+  const { data: cotizacion, error } = await supabase
     .from("cotizaciones")
-    .select("id")
-    .eq("solicitud_id", solicitudId)
-    .in("estado", ["borrador", "enviada", "aprobada"]);
-  if (eVigentes) fallo("generarCotizacion/vigentes", eVigentes);
-  if (vigentes?.length) redirect(`/cotizaciones/${vigentes[0].id}`);
-
-  const { data: ev } = await supabase
-    .from("evaluaciones")
-    .select("id")
-    .eq("solicitud_id", solicitudId)
-    .eq("completada", true)
-    .order("id", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!ev) rechazar(volver, "La solicitud no tiene una evaluación completada.");
-
-  const { data: respuestas, error: eResp } = await supabase
-    .from("evaluacion_respuestas")
-    .select("area_id, areas(nombre)")
-    .eq("evaluacion_id", ev.id);
-  if (eResp) fallo("generarCotizacion/respuestas", eResp);
-
-  const areas = new Map<number, string>();
-  for (const r of (respuestas ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
-
-  // Un área sin ninguna casilla marcada no deja respuestas: si no hay ninguna, se usan las áreas de la sede.
-  if (!areas.size) {
-    const { data: sede } = await supabase.from("solicitudes").select("sede_id").eq("id", solicitudId).single();
-    const { data: deLaSede, error: eAreas } = await supabase
-      .from("areas")
-      .select("id, nombre")
-      .eq("sede_id", sede?.sede_id ?? 0)
-      .order("id");
-    if (eAreas) fallo("generarCotizacion/areasSede", eAreas);
-    for (const a of deLaSede ?? []) areas.set(a.id, a.nombre);
-  }
-
-  const { data: cotizacion, error }= await supabase
-    .from("cotizaciones")
-    .insert({ solicitud_id: solicitudId })
+    .insert({ cliente_id: clienteId, sede_id: sedeId, solicitud_id: solicitudId, evaluacion_id: evaluacionId })
     .select("id")
     .single();
-  if (error) fallo("generarCotizacion", error);
+  if (error) fallo("crearCotizacion", error);
 
-  if (areas.size) {
-    const { error: e2 } = await supabase.from("cotizacion_lineas").insert(
-      [...areas].map(([area_id, nombre]) => ({
-        cotizacion_id: cotizacion.id,
-        area_id,
-        descripcion: `Servicio de control de plagas – ${nombre}`,
-        cantidad: 1,
-        precio_unitario: 0,
-      })),
-    );
-    if (e2) fallo("generarCotizacion/lineas", e2);
+  // Atajo: una línea por área evaluada, con precios en 0.
+  if (evaluacionId && formData.get("lineas_por_area")) {
+    const { data: respuestas, error: eResp } = await supabase
+      .from("evaluacion_respuestas")
+      .select("area_id, areas(nombre)")
+      .eq("evaluacion_id", evaluacionId);
+    if (eResp) fallo("crearCotizacion/respuestas", eResp);
+
+    const areas = new Map<number, string>();
+    for (const r of (respuestas ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
+
+    // Un área sin ninguna casilla marcada no deja respuestas: si no hay ninguna, se usan las áreas de la sede.
+    if (!areas.size && sedeId) {
+      const { data: deLaSede, error: eAreas } = await supabase.from("areas").select("id, nombre").eq("sede_id", sedeId).order("id");
+      if (eAreas) fallo("crearCotizacion/areasSede", eAreas);
+      for (const a of deLaSede ?? []) areas.set(a.id, a.nombre);
+    }
+
+    if (areas.size) {
+      const { error: e2 } = await supabase.from("cotizacion_lineas").insert(
+        [...areas].map(([area_id, nombre]) => ({
+          cotizacion_id: cotizacion.id,
+          area_id,
+          descripcion: `Servicio de control de plagas – ${nombre}`,
+          cantidad: 1,
+          precio_unitario: 0,
+        })),
+      );
+      if (e2) fallo("crearCotizacion/lineas", e2);
+    }
   }
 
-  revalidatePath(`/solicitudes/${solicitudId}`);
   revalidatePath("/cotizaciones");
+  if (solicitudId) revalidatePath(`/solicitudes/${solicitudId}`);
   redirect(`/cotizaciones/${cotizacion.id}`);
+}
+
+/** Asocia (o quita) la solicitud y la evaluación de una cotización. Deben ser del mismo cliente. */
+export async function asociarCotizacion(formData: FormData) {
+  const { supabase } = await requireRol("admin");
+  const cotizacionId = idDe(formData, "cotizacion_id");
+  const ruta = `/cotizaciones/${cotizacionId}`;
+
+  const { data: c } = await supabase
+    .from("cotizaciones")
+    .select("cliente_id, solicitud_id")
+    .eq("id", cotizacionId)
+    .single();
+  if (!c) rechazar("/cotizaciones", "Cotización no encontrada.");
+
+  const solicitudCruda = idOpcional(formData, "solicitud_id");
+  const evaluacionCruda = idOpcional(formData, "evaluacion_id");
+  const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, c.cliente_id);
+  const evaluacionId = await validarVinculo(supabase, "evaluaciones", evaluacionCruda, c.cliente_id);
+  if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no es del cliente de esta cotización.");
+  if (evaluacionCruda && !evaluacionId) rechazar(ruta, "La evaluación elegida no es del cliente de esta cotización.");
+
+  const { error } = await supabase
+    .from("cotizaciones")
+    .update({ solicitud_id: solicitudId, evaluacion_id: evaluacionId })
+    .eq("id", cotizacionId);
+  if (error) fallo("asociarCotizacion", error);
+
+  revalidatePath(ruta);
+  revalidatePath("/cotizaciones");
+  if (c.solicitud_id) revalidatePath(`/solicitudes/${c.solicitud_id}`);
+  if (solicitudId) revalidatePath(`/solicitudes/${solicitudId}`);
 }
 
 // Campos de línea: d_<id> (descripción), c_<id> (cantidad), p_<id> (precio). El botón "eliminar" lleva el id.
@@ -183,7 +212,7 @@ export async function cambiarEstadoCotizacion(formData: FormData) {
 
   const { data: c } = await supabase
     .from("cotizaciones")
-    .select("estado, subtotal, solicitud_id")
+    .select("estado, subtotal")
     .eq("id", cotizacionId)
     .single();
   if (!c) rechazar("/cotizaciones", "Cotización no encontrada.");
@@ -220,7 +249,6 @@ export async function cambiarEstadoCotizacion(formData: FormData) {
   if (error) fallo("cambiarEstadoCotizacion", error);
 
   revalidatePath(ruta);
-  revalidatePath(`/solicitudes/${c.solicitud_id}`);
   revalidatePath("/cotizaciones");
 }
 

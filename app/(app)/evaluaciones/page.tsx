@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Eye } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import { EMPLEADOS, requireRol } from "@/lib/auth";
 import { fechaCorta } from "@/lib/fumi";
 import {
@@ -35,7 +36,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("evaluaciones")
-    .select("id, fecha, completada, perfiles(nombre), solicitudes!inner(id, cliente_id, clientes(nombre), sedes(nombre))", {
+    .select("id, fecha, completada, solicitud_id, perfiles(nombre), clientes(nombre), sedes(nombre)", {
       count: "exact",
     })
     .order("fecha", { ascending: false })
@@ -43,10 +44,10 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     .range(filas.desde, filas.hasta);
 
   if (estado) consulta = consulta.eq("completada", estado === "completada");
-  if (cliente) consulta = consulta.eq("solicitudes.cliente_id", cliente);
+  if (cliente) consulta = consulta.eq("cliente_id", cliente);
   if (b.desde) consulta = consulta.gte("fecha", b.desde);
   if (b.hasta) consulta = consulta.lte("fecha", b.hasta);
-  if (/^\d+$/.test(b.q)) consulta = consulta.eq("solicitud_id", Number(b.q));
+  if (/^\d+$/.test(b.q)) consulta = consulta.or(`id.eq.${b.q},solicitud_id.eq.${b.q}`);
 
   const [{ data: evaluaciones, count, error }, { data: clientes }] = await Promise.all([
     consulta,
@@ -64,16 +65,17 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   const conFiltros = hayFiltrosDe(b, [estado, cliente]);
 
   const columnas: Columna<any>[] = [
-    { titulo: "Solicitud", clase: "whitespace-nowrap font-medium", celda: (e) => `#${e.solicitudes?.id}` },
+    { titulo: "N.º", clase: "whitespace-nowrap font-medium", celda: (e) => `#${e.id}` },
     {
       titulo: "Cliente / Sede",
       celda: (e) => (
         <>
-          <span className="block font-medium">{e.solicitudes?.clientes?.nombre}</span>
-          <span className="text-xs text-muted-foreground">{e.solicitudes?.sedes?.nombre}</span>
+          <span className="block font-medium">{e.clientes?.nombre}</span>
+          <span className="text-xs text-muted-foreground">{e.sedes?.nombre}</span>
         </>
       ),
     },
+    { titulo: "Solicitud", desde: "sm", clase: "whitespace-nowrap", celda: (e) => (e.solicitud_id ? `#${e.solicitud_id}` : "—") },
     { titulo: "Fecha", desde: "sm", clase: "whitespace-nowrap", celda: (e) => fechaCorta(e.fecha) },
     { titulo: "Team líder", desde: "md", celda: (e) => e.perfiles?.nombre ?? "—" },
     {
@@ -94,7 +96,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       derecha: true,
       celda: (e) => (
         <Acciones>
-          <AccionIcono href={`${RUTA}/${e.id}`} titulo={`Ver evaluación de la solicitud #${e.solicitudes?.id}`} icono={Eye} />
+          <AccionIcono href={`${RUTA}/${e.id}`} titulo={`Ver evaluación #${e.id}`} icono={Eye} />
         </Acciones>
       ),
     },
@@ -102,10 +104,21 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   return (
     <>
-      <ContentHeader titulo="Evaluaciones" migas={[{ texto: "Evaluaciones" }]} />
+      <ContentHeader
+        titulo="Evaluaciones"
+        migas={[{ texto: "Evaluaciones" }]}
+        acciones={
+          <Link
+            href="/evaluaciones/nueva"
+            className="inline-flex cursor-pointer items-center gap-1 rounded bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" /> Nueva evaluación
+          </Link>
+        }
+      />
 
       <FiltrosLista
-        q={{ valor: b.q, placeholder: "N.º de solicitud" }}
+        q={{ valor: b.q, placeholder: "N.º de evaluación o solicitud" }}
         selects={[
           { nombre: "estado", etiqueta: "Estado", valor: estado, opciones: ESTADOS },
           {

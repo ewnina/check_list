@@ -11,6 +11,8 @@ import { BadgeDocumentacion } from "@/components/layout/badge-documentacion";
 import { ESTADOS_AGENDA } from "@/lib/agenda/constantes";
 import type { EstadoAgenda } from "@/lib/agenda/tipos";
 import { EstadoServicioBadge, fechaCorta } from "@/lib/fumi";
+import { candidatosVinculo } from "@/lib/vinculos";
+import { SelectorVinculo } from "@/components/layout/selector-vinculo";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
@@ -18,6 +20,7 @@ import { BotonVistaPrevia } from "@/components/layout/vista-previa";
 import {
   agregarPersonal,
   agregarVisita,
+  asociarServicio,
   cambiarEstadoServicio,
   eliminarAplicacion,
   eliminarHallazgo,
@@ -95,7 +98,9 @@ async function Detalle({
     for (const f of firmadas ?? []) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl);
   }
 
-  const sol = { id: (s as any).solicitud_id, clientes: (s as any).clientes };
+  const [solicitudes, facturas] = gestor
+    ? await Promise.all([candidatosVinculo(supabase, "solicitudes", s.cliente_id), candidatosVinculo(supabase, "facturas", s.cliente_id)])
+    : [[], []];
 
   const { data: autorizacion } =
     s.condicion === "sin_documento"
@@ -114,7 +119,13 @@ async function Detalle({
     <>
       <ContentHeader
         titulo={`Servicio #${s.id}`}
-        subtitulo={`${sol?.clientes?.nombre} — ${s.sedes?.nombre} · ${s.condicion === "contrato" ? `Contrato ${(s as any).contratos?.nombre ?? ""} (${mesAnio(s.periodo)})` : `Factura ${(s.facturas as any)?.numero ?? "—"}`}`}
+        subtitulo={[
+          `${(s as any).clientes?.nombre} — ${s.sedes?.nombre ?? "Sin sede"}`,
+          s.condicion === "contrato" ? `Contrato ${(s as any).contratos?.nombre ?? ""} (${mesAnio(s.periodo)})` : null,
+          (s.facturas as any)?.numero ? `Factura ${(s.facturas as any).numero}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         migas={[{ texto: "Servicios", href: "/servicios" }, { texto: `#${s.id}` }]}
         acciones={
           <div className="flex items-center gap-2">
@@ -135,7 +146,7 @@ async function Detalle({
       {s.condicion === "sin_documento" && (
         <div className="flex flex-col gap-2 rounded border border-warning bg-warning/10 p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">Servicio ejecutado sin cotización ni factura</span>
+            <span className="font-medium">Servicio ejecutado sin cotización ni factura (registro anterior)</span>
             {documentacion ? (
               <BadgeDocumentacion estado={documentacion} />
             ) : (
@@ -147,27 +158,7 @@ async function Detalle({
               Autorizado por {(autorizacion.perfiles as any)?.nombre ?? "—"} el {fechaCorta(autorizacion.autorizado_at)}. Motivo: {autorizacion.motivo}
             </p>
           )}
-          {documentacion && sol.id && (
-            <p>
-              Para documentarlo,{" "}
-              <Link href={`/solicitudes/${sol.id}?paso=cotizacion`} className="text-primary hover:underline">
-                crea la cotización
-              </Link>{" "}
-              o{" "}
-              <Link href={`/solicitudes/${sol.id}?paso=factura`} className="text-primary hover:underline">
-                la factura
-              </Link>
-              . Al emitir la factura queda enlazada a este servicio.
-            </p>
-          )}
-          {!documentacion && s.factura_id && (
-            <p>
-              Factura:{" "}
-              <Link href={`/facturas/${s.factura_id}`} className="text-primary hover:underline">
-                {(s.facturas as any)?.numero ?? `#${s.factura_id}`}
-              </Link>
-            </p>
-          )}
+          {documentacion && gestor && <p>Para documentarlo, asocia una factura en la sección «Asociar a».</p>}
         </div>
       )}
 
@@ -185,6 +176,36 @@ async function Detalle({
           </span>
         </form>
       )}
+
+      {/* Asociar a */}
+      <Card titulo="Asociar a">
+        <div className="flex flex-col gap-3 text-sm">
+          <p className="text-muted-foreground">
+            Opcional: vincula el servicio a una solicitud o factura del mismo cliente. No cambia el estado de ninguno.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            {(s as any).solicitud_id && (
+              <Link href={`/solicitudes/${(s as any).solicitud_id}`} className="text-primary hover:underline">
+                Solicitud #{(s as any).solicitud_id}
+              </Link>
+            )}
+            {s.factura_id && (
+              <Link href={`/facturas/${s.factura_id}`} className="text-primary hover:underline">
+                Factura {(s.facturas as any)?.numero ?? `#${s.factura_id}`}
+              </Link>
+            )}
+            {!(s as any).solicitud_id && !s.factura_id && <span className="text-muted-foreground">Sin vínculos.</span>}
+          </div>
+          {gestor && (
+            <form action={asociarServicio} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input type="hidden" name="servicio_id" value={s.id} />
+              <SelectorVinculo nombre="solicitud_id" opciones={solicitudes} valor={(s as any).solicitud_id ?? null} className={campo} />
+              <SelectorVinculo nombre="factura_id" opciones={facturas} valor={s.factura_id ?? null} className={campo} />
+              <button className={botonSec}>Guardar vínculos</button>
+            </form>
+          )}
+        </div>
+      </Card>
 
       {/* Información general */}
       <Card titulo="Información general">

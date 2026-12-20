@@ -136,7 +136,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       derecha: true,
       celda: (e) => (
         <Acciones>
-          <AccionIcono href={`/evaluaciones/${e.id}`} titulo={`Ver evaluación de la solicitud #${e.solicitudId}`} icono={Eye} />
+          <AccionIcono href={`/evaluaciones/${e.id}`} titulo={`Ver evaluación #${e.id}`} icono={Eye} />
         </Acciones>
       ),
     },

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { EMPLEADOS, fallo, idDe, rechazar, requireRol } from "@/lib/auth";
+import { idOpcional, validarVinculo } from "@/lib/vinculos";
 
 type Supabase = Awaited<ReturnType<typeof requireRol>>["supabase"];
 
@@ -55,71 +56,65 @@ function revalidar(servicioId: number) {
 }
 
 // ---------- Alta y estados ----------
-export async function crearServicio(formData: FormData) {
+/** Servicio independiente: cliente y sede propios; solicitud y factura son vínculos opcionales del mismo cliente. */
+export async function crearServicioIndependiente(formData: FormData) {
   const { supabase } = await requireRol(...GESTORES);
-  const facturaId = idDe(formData, "factura_id");
+  const ruta = "/servicios/nuevo";
+  const sedeId = idDe(formData, "sede_id");
+  const solicitudCruda = idOpcional(formData, "solicitud_id");
+  const facturaCruda = idOpcional(formData, "factura_id");
 
-  const { data: factura } = await supabase
-    .from("facturas")
-    .select("id, estado, solicitud_id, cliente_id, solicitudes(sede_id, frecuencia)")
-    .eq("id", facturaId)
-    .single();
-  if (!factura) throw new Error("Factura no encontrada");
-  if (factura.estado !== "emitida" && factura.estado !== "pagada") {
-    throw new Error("La factura debe estar emitida o pagada para iniciar el servicio");
-  }
+  const { data: sede } = await supabase.from("sedes").select("id, cliente_id").eq("id", sedeId).single();
+  if (!sede) rechazar(ruta, "Sede no encontrada.");
 
-  const { data: existente } = await supabase
-    .from("servicios")
-    .select("id")
-    .or(`factura_id.eq.${facturaId},solicitud_id.eq.${factura.solicitud_id}`)
-    .limit(1)
-    .maybeSingle();
-  if (existente) redirect(`/servicios/${existente.id}`);
+  const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, sede.cliente_id);
+  if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no pertenece al cliente de la sede.");
+  const facturaId = await validarVinculo(supabase, "facturas", facturaCruda, sede.cliente_id);
+  if (facturaCruda && !facturaId) rechazar(ruta, "La factura elegida no pertenece al cliente de la sede.");
 
-  const sol: any = factura.solicitudes;
+  const frecuencia = texto(formData, "frecuencia");
   const { data, error } = await supabase
     .from("servicios")
     .insert({
+      cliente_id: sede.cliente_id,
+      sede_id: sede.id,
+      condicion: "independiente",
+      solicitud_id: solicitudId,
       factura_id: facturaId,
-      cliente_id: factura.cliente_id,
-      solicitud_id: factura.solicitud_id,
-      condicion: "factura",
-      sede_id: sol?.sede_id ?? null,
-      frecuencia: sol?.frecuencia ?? null,
+      frecuencia,
     })
     .select("id")
     .single();
-  if (error) fallo("crearServicio", error);
+  if (error) fallo("crearServicioIndependiente", error);
 
-  const { error: e2 } = await supabase
-    .from("solicitudes")
-    .update({ estado: "en_servicio" })
-    .eq("id", factura.solicitud_id);
-  if (e2) fallo("crearServicio/solicitud", e2);
-
-  revalidatePath(`/solicitudes/${factura.solicitud_id}`);
   revalidatePath("/servicios");
+  if (solicitudId) revalidatePath(`/solicitudes/${solicitudId}`);
   redirect(`/servicios/${data.id}`);
 }
 
-/** Servicio ejecutado antes de tener cotización o factura: lo autoriza un admin o supervisor con un motivo. */
-export async function iniciarServicioAutorizado(formData: FormData) {
+/** Asocia (o quita con vacío) la solicitud y la factura de un servicio; deben ser del mismo cliente. */
+export async function asociarServicio(formData: FormData) {
   const { supabase } = await requireRol(...GESTORES);
-  const solicitudId = idDe(formData, "solicitud_id");
-  const ruta = `/solicitudes/${solicitudId}?paso=servicio`;
-  const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 500);
-  if (motivo.length < 5) rechazar(ruta, "Escribe el motivo de la autorización (mínimo 5 caracteres).");
+  const servicioId = idDe(formData, "servicio_id");
+  const ruta = `/servicios/${servicioId}`;
 
-  const { data, error } = await supabase.rpc("iniciar_servicio_autorizado", { p_solicitud: solicitudId, p_motivo: motivo });
-  if (error) {
-    if (error.code === "P0001") rechazar(ruta, error.message);
-    fallo("iniciarServicioAutorizado", error);
-  }
+  const { data: s } = await supabase.from("servicios").select("id, cliente_id, solicitud_id").eq("id", servicioId).single();
+  if (!s) rechazar("/servicios", "Servicio no encontrado.");
 
-  revalidatePath(`/solicitudes/${solicitudId}`);
+  const solicitudCruda = idOpcional(formData, "solicitud_id");
+  const facturaCruda = idOpcional(formData, "factura_id");
+  const solicitudId = await validarVinculo(supabase, "solicitudes", solicitudCruda, s.cliente_id);
+  if (solicitudCruda && !solicitudId) rechazar(ruta, "La solicitud elegida no es del cliente de este servicio.");
+  const facturaId = await validarVinculo(supabase, "facturas", facturaCruda, s.cliente_id);
+  if (facturaCruda && !facturaId) rechazar(ruta, "La factura elegida no es del cliente de este servicio.");
+
+  const { error } = await supabase.from("servicios").update({ solicitud_id: solicitudId, factura_id: facturaId }).eq("id", servicioId);
+  if (error) fallo("asociarServicio", error);
+
+  revalidatePath(ruta);
   revalidatePath("/servicios");
-  redirect(`/servicios/${data}`);
+  if (s.solicitud_id) revalidatePath(`/solicitudes/${s.solicitud_id}`);
+  if (solicitudId) revalidatePath(`/solicitudes/${solicitudId}`);
 }
 
 export async function cambiarEstadoServicio(formData: FormData) {
@@ -129,7 +124,7 @@ export async function cambiarEstadoServicio(formData: FormData) {
 
   const { data: s } = await supabase
     .from("servicios")
-    .select("id, estado, receptor_nombre, receptor_firma_url, solicitud_id")
+    .select("id, estado, receptor_nombre, receptor_firma_url")
     .eq("id", servicioId)
     .single();
   if (!s) throw new Error("Servicio no encontrado");
@@ -160,18 +155,6 @@ export async function cambiarEstadoServicio(formData: FormData) {
 
   const { error } = await supabase.from("servicios").update({ estado: nuevo }).eq("id", servicioId);
   if (error) fallo("cambiarEstadoServicio", error);
-
-  if (nuevo === "terminado") {
-    const solicitudId = s.solicitud_id;
-    if (solicitudId) {
-      const { error: e2 } = await supabase
-        .from("solicitudes")
-        .update({ estado: "completada" })
-        .eq("id", solicitudId);
-      if (e2) fallo("cambiarEstadoServicio/solicitud", e2);
-      revalidatePath(`/solicitudes/${solicitudId}`);
-    }
-  }
 
   revalidar(servicioId);
   revalidatePath("/servicios");

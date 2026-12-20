@@ -58,8 +58,8 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
   if (seccion === "evaluaciones") {
     return [
       { titulo: "Fecha", clase: "whitespace-nowrap", celda: (e) => fechaCorta(e.fecha) },
-      { titulo: "Solicitud", clase: "whitespace-nowrap font-medium", celda: (e) => `#${e.solicitudes?.id}` },
-      { titulo: "Cliente / Sede", celda: (e) => clienteSede(e.solicitudes?.clientes?.nombre, e.solicitudes?.sedes?.nombre) },
+      { titulo: "Evaluación", clase: "whitespace-nowrap font-medium", celda: (e) => `#${e.id}` },
+      { titulo: "Cliente / Sede", celda: (e) => clienteSede(e.clientes?.nombre, e.sedes?.nombre) },
       { titulo: "Team líder", desde: "md", celda: (e) => e.perfiles?.nombre ?? "—" },
       {
         titulo: "Estado",
@@ -79,7 +79,7 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
         derecha: true,
         celda: (e) => (
           <Acciones>
-            <AccionIcono href={`/evaluaciones/${e.id}`} titulo={`Ver evaluación de la solicitud #${e.solicitudes?.id}`} icono={Eye} />
+            <AccionIcono href={`/evaluaciones/${e.id}`} titulo={`Ver evaluación #${e.id}`} icono={Eye} />
           </Acciones>
         ),
       },
@@ -132,7 +132,7 @@ function columnasDe(seccion: SeccionOp): Columna<any>[] {
     { titulo: "Fecha", clase: "whitespace-nowrap", celda: (f) => fechaCorta(f.fecha) },
     { titulo: "Factura", clase: "whitespace-nowrap font-medium", celda: (f) => f.numero ?? `#${f.id}` },
     { titulo: "NCF", desde: "lg", clase: "whitespace-nowrap font-mono text-xs", celda: (f) => f.ncf ?? "—" },
-    { titulo: "Cliente / Sede", celda: (f) => clienteSede(f.clientes?.nombre, f.solicitudes?.sedes?.nombre) },
+    { titulo: "Cliente / Sede", celda: (f) => clienteSede(f.clientes?.nombre, f.sedes?.nombre) },
     { titulo: "Total", derecha: true, clase: "whitespace-nowrap", celda: (f) => moneda(f.total) },
     { titulo: "Estado", celda: (f) => <EstadoFacturaBadge estado={f.estado} /> },
     {
@@ -189,7 +189,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Operaciones realizadas"
-        subtitulo="Solicitudes, evaluaciones, visitas de servicio y facturación del período, ordenadas por fecha."
+        subtitulo="Solicitudes, evaluaciones, visitas de servicio y facturación del período, cada una por su cuenta y ordenadas por fecha."
         migas={[{ texto: "Operaciones" }]}
         acciones={
           <div className="flex flex-wrap gap-2">

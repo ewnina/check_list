@@ -8,7 +8,9 @@ import { TIPOS_FACTURA, etiquetaNcf } from "@/lib/ncf";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { ContentHeader } from "@/components/layout/content-header";
 import { BotonVistaPrevia } from "@/components/layout/vista-previa";
-import { guardarFactura, cambiarEstadoFactura } from "../acciones";
+import { SelectorVinculo } from "@/components/layout/selector-vinculo";
+import { candidatosVinculo } from "@/lib/vinculos";
+import { asociarFactura, guardarFactura, cambiarEstadoFactura } from "../acciones";
 
 const campo = "border rounded px-3 py-2 bg-card w-full";
 
@@ -26,7 +28,7 @@ async function Detalle({
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("*, clientes(nombre, rnc, direccion), contratos(nombre), solicitudes(id, sedes(nombre))")
+    .select("*, clientes(nombre, rnc, direccion), contratos(nombre), sedes(nombre)")
     .eq("id", Number(id))
     .single();
   if (!f) notFound();
@@ -37,13 +39,14 @@ async function Detalle({
     .eq("factura_id", f.id)
     .order("id");
 
-  const { data: excepcion } = esAdmin
-    ? await supabase
-        .from("factura_excepciones")
-        .select("sin_cotizacion_motivo, registrado_at, perfiles(nombre)")
-        .eq("factura_id", f.id)
-        .maybeSingle()
-    : { data: null };
+  const [solicitudes, cotizaciones, servicios, { data: servicioAsociado }] = esAdmin
+    ? await Promise.all([
+        candidatosVinculo(supabase, "solicitudes", f.cliente_id),
+        candidatosVinculo(supabase, "cotizaciones", f.cliente_id),
+        candidatosVinculo(supabase, "servicios", f.cliente_id),
+        supabase.from("servicios").select("id").eq("factura_id", f.id).limit(1).maybeSingle(),
+      ])
+    : [[], [], [], { data: null }];
   const { data: visitasCobradas } = esAdmin
     ? await supabase
         .from("servicio_visitas")
@@ -51,7 +54,7 @@ async function Detalle({
         .eq("factura_id", f.id)
         .order("fecha")
     : { data: null };
-  const sol: any = f.solicitudes;
+  const sede: any = f.sedes;
   const cli: any = f.clientes;
   const editable = esAdmin && f.estado === "borrador";
 
@@ -59,10 +62,10 @@ async function Detalle({
     <>
       <ContentHeader
         titulo={`Factura ${f.numero ?? `#${f.id}`}`}
-        subtitulo={`${cli?.nombre}${cli?.rnc ? ` · RNC ${cli.rnc}` : ""}${sol?.sedes?.nombre ? ` — ${sol.sedes.nombre}` : ""}`}
+        subtitulo={`${cli?.nombre}${cli?.rnc ? ` · RNC ${cli.rnc}` : ""}${sede?.nombre ? ` — ${sede.nombre}` : ""}`}
         migas={[
           { texto: "Facturas", href: "/facturas" },
-          ...(sol ? [{ texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` }] : []),
+          ...(esAdmin && f.solicitud_id ? [{ texto: `Solicitud #${f.solicitud_id}`, href: `/solicitudes/${f.solicitud_id}` }] : []),
         ]}
         acciones={
           <div className="flex items-center gap-2">
@@ -79,13 +82,6 @@ async function Detalle({
       />
 
       <AvisoError mensaje={error} />
-
-      {excepcion && (
-        <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
-          <span className="font-medium">Factura sin cotización.</span> Registrada por {(excepcion.perfiles as any)?.nombre ?? "—"} el{" "}
-          {fechaCorta(excepcion.registrado_at)}. Motivo: {excepcion.sin_cotizacion_motivo}
-        </p>
-      )}
 
       {f.contrato_id && f.periodo_desde && f.periodo_hasta && (
         <div className="rounded bg-card p-3 text-sm shadow-card">
@@ -249,6 +245,30 @@ async function Detalle({
           </div>
         )}
       </form>
+
+      {esAdmin && (
+        <form action={asociarFactura} className="flex flex-col gap-3 rounded bg-card p-3 text-sm shadow-card">
+          <input type="hidden" name="factura_id" value={f.id} />
+          <p className="font-medium">Asociar a (opcional)</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="flex flex-col gap-1">
+              Solicitud
+              <SelectorVinculo nombre="solicitud_id" opciones={solicitudes} valor={f.solicitud_id} className={campo} />
+            </label>
+            <label className="flex flex-col gap-1">
+              Cotización
+              <SelectorVinculo nombre="cotizacion_id" opciones={cotizaciones} valor={f.cotizacion_id} className={campo} />
+            </label>
+            <label className="flex flex-col gap-1">
+              Servicio
+              <SelectorVinculo nombre="servicio_id" opciones={servicios} valor={servicioAsociado?.id ?? null} className={campo} />
+            </label>
+          </div>
+          <div>
+            <button className="cursor-pointer rounded border bg-card px-4 py-2 hover:bg-accent">Guardar asociaciones</button>
+          </div>
+        </form>
+      )}
 
       {esAdmin && (f.estado === "borrador" || f.estado === "emitida") && (
         <form action={cambiarEstadoFactura} className="flex flex-wrap gap-3 text-sm">

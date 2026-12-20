@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Download, Eye, FileSearch } from "lucide-react";
+import { Download, Eye, FileSearch, Plus } from "lucide-react";
 import { requireRol } from "@/lib/auth";
 import { ESTADOS_FACTURA, EstadoFacturaBadge, fechaCorta, moneda } from "@/lib/fumi";
 import {
@@ -32,7 +33,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("facturas")
-    .select("id, numero, ncf, fecha, total, estado, cliente_id, clientes(nombre), contratos(nombre), solicitudes(id, sedes(nombre))", {
+    .select("id, numero, ncf, fecha, total, estado, cliente_id, clientes(nombre), contratos(nombre), sedes(nombre)", {
       count: "exact",
     })
     .order("id", { ascending: false })
@@ -66,7 +67,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (f) => (
         <>
           {esAdmin && <span className="block font-medium">{f.clientes?.nombre}</span>}
-          <span className={esAdmin ? "text-xs text-muted-foreground" : "font-medium"}>{f.solicitudes?.sedes?.nombre ?? (f.contratos ? `Contrato ${f.contratos.nombre}` : "")}</span>
+          <span className={esAdmin ? "text-xs text-muted-foreground" : "font-medium"}>{f.sedes?.nombre ?? (f.contratos ? `Contrato ${f.contratos.nombre}` : "")}</span>
         </>
       ),
     },
@@ -90,7 +91,17 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   return (
     <>
-      <ContentHeader titulo={esAdmin ? "Facturas" : "Mis facturas"} migas={[{ texto: "Facturas" }]} />
+      <ContentHeader
+        titulo={esAdmin ? "Facturas" : "Mis facturas"}
+        migas={[{ texto: "Facturas" }]}
+        acciones={
+          esAdmin ? (
+            <Link href={`${RUTA}/nueva`} className="inline-flex items-center gap-1 rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:opacity-90">
+              <Plus className="h-4 w-4" /> Nueva factura
+            </Link>
+          ) : undefined
+        }
+      />
 
       <FiltrosLista
         q={{ valor: b.q, placeholder: "N.º de factura o NCF" }}

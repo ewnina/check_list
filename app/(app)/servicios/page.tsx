@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Eye } from "lucide-react";
+import Link from "next/link";
+import { Eye, Plus } from "lucide-react";
 import { mesAnio } from "@/lib/contratos";
 import { estadoDocumentacion } from "@/lib/documentacion";
 import { hoyISO } from "@/lib/agenda/servidor";
@@ -31,7 +32,8 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
   const b = leerBase(sp, true);
   const estado = uno(sp.estado) in ESTADOS_SERVICIO ? uno(sp.estado) : "";
-  const { supabase } = await requireRol(...EMPLEADOS);
+  const { supabase, perfil } = await requireRol(...EMPLEADOS);
+  const gestor = perfil.rol === "admin" || perfil.rol === "supervisor";
   const cliente = enteroPositivo(uno(sp.cliente));
   const filas = rangoFilas(b);
 
@@ -79,10 +81,17 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       ),
     },
     {
-      titulo: "Factura",
+      titulo: "Asociado a",
       desde: "md",
       clase: "whitespace-nowrap",
-      celda: (s) => `${s.condicion === "contrato" ? `Contrato ${s.contratos?.nombre ?? ""} · ${mesAnio(s.periodo)}` : `${s.facturas?.numero ?? "—"} · Sol. #${s.solicitud_id ?? "—"}`}`,
+      celda: (s) =>
+        [
+          s.condicion === "contrato" ? `Contrato ${s.contratos?.nombre ?? ""} · ${mesAnio(s.periodo)}` : null,
+          s.facturas?.numero ? `Factura ${s.facturas.numero}` : null,
+          s.solicitud_id ? `Sol. #${s.solicitud_id}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "—",
     },
     {
       titulo: "Visitas",
@@ -123,8 +132,18 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Servicios"
-        subtitulo="Se inician desde la solicitud (con factura emitida o con autorización) o desde un contrato."
+        subtitulo="Cada servicio es independiente: se crea con su cliente y sede, y se puede asociar a una solicitud o factura."
         migas={[{ texto: "Servicios" }]}
+        acciones={
+          gestor ? (
+            <Link
+              href="/servicios/nuevo"
+              className="inline-flex cursor-pointer items-center gap-1 rounded bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" /> Nuevo servicio
+            </Link>
+          ) : undefined
+        }
       />
 
       <FiltrosLista

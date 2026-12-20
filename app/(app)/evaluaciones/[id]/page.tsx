@@ -4,7 +4,9 @@ import { requireSesion } from "@/lib/auth";
 import { ContentHeader } from "@/components/layout/content-header";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { BotonEliminarArea } from "@/components/layout/boton-eliminar-area";
-import { agregarArea, eliminarArea, guardarEvaluacion } from "@/app/(app)/solicitudes/acciones";
+import { SelectorVinculo } from "@/components/layout/selector-vinculo";
+import { candidatosVinculo } from "@/lib/vinculos";
+import { agregarArea, asociarSolicitudEvaluacion, eliminarArea, guardarEvaluacion } from "../acciones";
 
 const campo = "border rounded px-3 py-2 bg-card";
 
@@ -21,27 +23,25 @@ async function Checklist({
 
   const { data: ev } = await supabase
     .from("evaluaciones")
-    .select("*, perfiles(nombre), solicitudes(id, sede_id, clientes(nombre), sedes(nombre))")
+    .select("*, perfiles(nombre), clientes(nombre), sedes(nombre)")
     .eq("id", Number(id))
     .single();
   if (!ev) notFound();
 
-  const sol = ev.solicitudes;
   const soloLectura = ev.completada || !esEmpleado;
 
-  const [{ data: areas }, { data: tipos }, { data: items }, { data: respuestas }] =
+  const [{ data: areas }, { data: tipos }, { data: items }, { data: respuestas }, solicitudes] =
     await Promise.all([
-      supabase
-        .from("areas")
-        .select("id, nombre, tipo_area_id")
-        .eq("sede_id", sol.sede_id)
-        .order("id"),
+      ev.sede_id
+        ? supabase.from("areas").select("id, nombre, tipo_area_id").eq("sede_id", ev.sede_id).order("id")
+        : Promise.resolve({ data: [] as any[] }),
       supabase.from("tipos_area").select("id, nombre").order("id"),
       supabase.from("checklist_items").select("id, tipo_area_id, descripcion").order("orden"),
       supabase
         .from("evaluacion_respuestas")
         .select("area_id, item_id, ok, observaciones")
         .eq("evaluacion_id", ev.id),
+      esEmpleado ? candidatosVinculo(supabase, "solicitudes", ev.cliente_id) : Promise.resolve([]),
     ]);
 
   const resp = new Map(
@@ -52,20 +52,40 @@ async function Checklist({
     <>
       <ContentHeader
         titulo="Check list inspección de control de plagas"
-        subtitulo={`${sol.clientes?.nombre} — ${sol.sedes?.nombre}${ev.completada ? " · Completada" : ""}`}
+        subtitulo={`${ev.clientes?.nombre} — ${ev.sedes?.nombre ?? "Sin sede"}${ev.completada ? " · Completada" : ""}`}
         migas={[
           { texto: "Evaluaciones", href: "/evaluaciones" },
-          { texto: `Solicitud #${sol.id}`, href: `/solicitudes/${sol.id}` },
+          ...(ev.solicitud_id ? [{ texto: `Solicitud #${ev.solicitud_id}`, href: `/solicitudes/${ev.solicitud_id}` }] : []),
+          { texto: `Evaluación #${ev.id}` },
         ]}
       />
 
       <AvisoError mensaje={error} />
 
+      {esEmpleado ? (
+        <form action={asociarSolicitudEvaluacion} className="flex flex-wrap items-end gap-2 rounded bg-card p-3 text-sm shadow-card">
+          <input type="hidden" name="evaluacion_id" value={ev.id} />
+          <label className="flex min-w-60 flex-1 flex-col gap-1">
+            Asociar a solicitud (opcional; del mismo cliente)
+            <SelectorVinculo nombre="solicitud_id" opciones={solicitudes} valor={ev.solicitud_id} className={campo} />
+          </label>
+          <button className="cursor-pointer rounded border bg-card px-3 py-2 hover:bg-accent">Guardar asociación</button>
+        </form>
+      ) : (
+        ev.solicitud_id && (
+          <p className="rounded bg-card p-3 text-sm shadow-card">
+            Solicitud asociada:{" "}
+            <a href={`/solicitudes/${ev.solicitud_id}`} className="text-primary hover:underline">
+              #{ev.solicitud_id}
+            </a>
+          </p>
+        )
+      )}
+
       {/* Agregar áreas de la sede (Cocina, Comedor...) */}
-      {!soloLectura && (
+      {!soloLectura && ev.sede_id && (
         <form action={agregarArea} className="rounded bg-card shadow-card p-3 flex flex-wrap gap-2 items-end text-sm">
           <input type="hidden" name="evaluacion_id" value={ev.id} />
-          <input type="hidden" name="sede_id" value={sol.sede_id} />
           <label className="flex flex-col gap-1">
             Tipo de área
             <select name="tipo_area_id" className={campo}>
@@ -84,12 +104,13 @@ async function Checklist({
 
       {!areas?.length ? (
         <p className="rounded border border-warning bg-warning/10 p-3 text-sm">
-          Esta sede no tiene áreas registradas. Agrégalas arriba para ver su checklist.
+          {ev.sede_id
+            ? "Esta sede no tiene áreas registradas. Agrégalas arriba para ver su checklist."
+            : "Esta evaluación no tiene sede: no hay áreas que evaluar."}
         </p>
       ) : (
         <form action={guardarEvaluacion} className="flex flex-col gap-6">
           <input type="hidden" name="evaluacion_id" value={ev.id} />
-          <input type="hidden" name="solicitud_id" value={sol.id} />
 
           <fieldset disabled={soloLectura} className="grid sm:grid-cols-3 gap-3 text-sm">
             <label className="flex flex-col gap-1">

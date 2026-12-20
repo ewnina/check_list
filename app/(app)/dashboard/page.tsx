@@ -3,17 +3,13 @@ import { Suspense } from "react";
 import {
   CalendarCheck,
   CalendarDays,
-  CheckCircle2,
   ClipboardCheck,
   ClipboardList,
-  FileCheck,
-  FileWarning,
+  FileText,
   Receipt,
   SprayCan,
-  Wallet,
 } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
-import { DIAS_ALERTA_SIN_DOCUMENTO } from "@/lib/documentacion";
 import { EstadoBadge, fechaCorta } from "@/lib/fumi";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
@@ -21,73 +17,76 @@ import { SmallBox } from "@/components/layout/small-box";
 
 async function Contenido() {
   const { supabase, perfil, esEmpleado } = await requireSesion();
-
-  const { data: solicitudes } = await supabase
-    .from("solicitudes")
-    .select("id, estado, descripcion, created_at, clientes(nombre), sedes(nombre)")
-    .order("created_at", { ascending: false });
+  const esAdmin = perfil.rol === "admin";
+  const esCliente = perfil.rol === "cliente";
 
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
   const [anio, mes] = hoy.split("-").map(Number);
   const inicioMes = `${anio}-${String(mes).padStart(2, "0")}-01`;
   const inicioSiguiente = mes === 12 ? `${anio + 1}-01-01` : `${anio}-${String(mes + 1).padStart(2, "0")}-01`;
 
-  const { data: visitasMes } = await supabase
-    .from("servicio_visitas")
-    .select("id, servicio_id")
-    .eq("estado", "realizada")
-    .gte("fecha", inicioMes)
-    .lt("fecha", inicioSiguiente);
-  const serviciosDelMes = new Set((visitasMes ?? []).map((v: any) => v.servicio_id)).size;
+  const conteo = (tabla: string, filtro: (q: any) => any) =>
+    filtro(supabase.from(tabla).select("id", { count: "exact", head: true })).then((r: any) => (r.count ?? 0) as number);
 
-  const gestor = perfil.rol === "admin" || perfil.rol === "supervisor";
-  const [{ data: sinDocumentar }, { count: porFacturar }] = esEmpleado
-    ? await Promise.all([
-        supabase.from("servicios_por_documentar").select("dias"),
-        supabase.from("visitas_por_facturar").select("*", { count: "exact", head: true }),
-      ])
-    : [{ data: null }, { count: 0 }];
-  const vencidos = (sinDocumentar ?? []).filter((s: any) => Number(s.dias) > DIAS_ALERTA_SIN_DOCUMENTO).length;
+  const [recientes, pendientes, cotizacionesEnviadas, evaluacionesAbiertas, facturasPorCobrar, serviciosEnCurso, visitas] =
+    await Promise.all([
+      supabase
+        .from("solicitudes")
+        .select("id, estado, descripcion, created_at, clientes(nombre), sedes(nombre)")
+        .order("created_at", { ascending: false })
+        .limit(5),
+      conteo("solicitudes", (q) => q.eq("estado", "pendiente")),
+      conteo("cotizaciones", (q) => q.eq("estado", "enviada")),
+      esEmpleado ? conteo("evaluaciones", (q) => q.eq("completada", false)) : Promise.resolve(0),
+      esAdmin ? conteo("facturas", (q) => q.eq("estado", "emitida")) : Promise.resolve(0),
+      esEmpleado ? conteo("servicios", (q) => q.eq("estado", "en_curso")) : Promise.resolve(0),
+      esEmpleado
+        ? supabase
+            .from("servicio_visitas")
+            .select("id, servicio_id")
+            .eq("estado", "realizada")
+            .gte("fecha", inicioMes)
+            .lt("fecha", inicioSiguiente)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
 
-  const lista = (solicitudes ?? []) as any[];
-  const cuenta = (estado: string) => lista.filter((s) => s.estado === estado).length;
+  const visitasMes = (visitas.data ?? []) as any[];
+  const serviciosDelMes = new Set(visitasMes.map((v) => v.servicio_id)).size;
+  const lista = (recientes.data ?? []) as any[];
 
   return (
     <>
       <ContentHeader titulo="Dashboard" subtitulo={`Bienvenido, ${perfil.nombre}`} />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <SmallBox valor={cuenta("pendiente")} titulo="Pendientes" icono={ClipboardList} color="warning" href="/solicitudes" />
-        <SmallBox valor={cuenta("en_evaluacion")} titulo="En evaluación" icono={ClipboardCheck} color="info" href="/solicitudes" />
-        <SmallBox valor={cuenta("evaluada")} titulo="Evaluadas" icono={FileCheck} color="primary" href="/solicitudes" />
-        <SmallBox valor={cuenta("facturada")} titulo="Facturadas" icono={Receipt} color="secondary" href="/solicitudes" />
-        <SmallBox valor={cuenta("en_servicio")} titulo="En servicio" icono={SprayCan} color="primary" href="/solicitudes" />
-        <SmallBox valor={cuenta("completada")} titulo="Completadas" icono={CheckCircle2} color="success" href="/solicitudes" />
+        <SmallBox valor={pendientes} titulo="Solicitudes pendientes" icono={ClipboardList} color="warning" href="/solicitudes" />
+        {esEmpleado && (
+          <SmallBox valor={evaluacionesAbiertas} titulo="Evaluaciones sin finalizar" icono={ClipboardCheck} color="info" href="/evaluaciones" />
+        )}
+        {(esAdmin || esCliente) && (
+          <SmallBox
+            valor={cotizacionesEnviadas}
+            titulo={esCliente ? "Cotizaciones por responder" : "Cotizaciones enviadas"}
+            icono={FileText}
+            color="primary"
+            href="/cotizaciones"
+          />
+        )}
+        {esAdmin && (
+          <SmallBox valor={facturasPorCobrar} titulo="Facturas emitidas sin pagar" icono={Receipt} color="secondary" href="/facturas" />
+        )}
         {esEmpleado && (
           <>
+            <SmallBox valor={serviciosEnCurso} titulo="Servicios en curso" icono={SprayCan} color="primary" href="/servicios" />
             <SmallBox valor={serviciosDelMes} titulo="Servicios del mes" icono={CalendarDays} color="info" href="/servicios" />
-            <SmallBox valor={visitasMes?.length ?? 0} titulo="Visitas del mes" icono={CalendarCheck} color="success" href="/servicios" />
-            <SmallBox
-              valor={sinDocumentar?.length ?? 0}
-              titulo={vencidos ? `Servicios sin documentar · ${vencidos} con alerta` : "Servicios sin documentar"}
-              icono={FileWarning}
-              color={vencidos ? "danger" : "warning"}
-              href={gestor ? "/servicios/pendientes?seccion=servicios" : undefined}
-            />
-            <SmallBox
-              valor={porFacturar ?? 0}
-              titulo="Visitas por facturar"
-              icono={Wallet}
-              color="info"
-              href={gestor ? "/servicios/pendientes?seccion=visitas" : undefined}
-            />
+            <SmallBox valor={visitasMes.length} titulo="Visitas del mes" icono={CalendarCheck} color="success" href="/servicios" />
           </>
         )}
       </div>
 
       <Card titulo="Últimas solicitudes">
         <div className="divide-y">
-          {lista.slice(0, 5).map((s) => (
+          {lista.map((s) => (
             <Link
               key={s.id}
               href={`/solicitudes/${s.id}`}

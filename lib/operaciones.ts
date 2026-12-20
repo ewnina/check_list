@@ -27,6 +27,7 @@ export type FiltrosOp = {
 };
 
 export const CONDICIONES: Record<string, string> = {
+  independiente: "Independiente",
   factura: "Factura",
   contrato: "Contrato",
   sin_documento: "Sin documento",
@@ -34,9 +35,8 @@ export const CONDICIONES: Record<string, string> = {
 
 /** Estado de cobro de una visita: «Facturado» o «Por facturar». */
 export function estadoCobroVisita(condicion: string, facturaVisita: number | null, facturaServicio: number | null) {
-  if (condicion === "factura") return "Facturado";
-  if (condicion === "sin_documento") return facturaVisita || facturaServicio ? "Facturado" : "Por facturar";
-  return facturaVisita ? "Facturado" : "Por facturar";
+  if (condicion === "contrato") return facturaVisita ? "Facturado" : "Por facturar";
+  return facturaVisita || facturaServicio ? "Facturado" : "Por facturar";
 }
 
 export function leerTipoCliente(valor: string): TipoCliente {
@@ -109,10 +109,9 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
   if (seccion === "evaluaciones") {
     let q: any = supabase
       .from("evaluaciones")
-      .select("id, fecha, completada, perfiles(nombre), solicitudes!inner(id, cliente_id, contrato_id, clientes(nombre), sedes(nombre))", opciones);
-    if (f.cliente) q = q.eq("solicitudes.cliente_id", f.cliente);
-    if (f.contrato) q = q.eq("solicitudes.contrato_id", f.contrato);
-    q = filtroTipo(q, f, "solicitudes.cliente_id");
+      .select("id, fecha, completada, solicitud_id, cliente_id, perfiles(nombre), clientes(nombre), sedes(nombre)", opciones);
+    if (f.cliente) q = q.eq("cliente_id", f.cliente);
+    q = filtroTipo(q, f, "cliente_id");
     if (f.desde) q = q.gte("fecha", f.desde);
     if (f.hasta) q = q.lte("fecha", f.hasta);
     return orden(q, "fecha");
@@ -136,7 +135,7 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
 
   let q: any = supabase
     .from("facturas")
-    .select("id, numero, ncf, fecha, total, estado, cliente_id, clientes(nombre), solicitudes(id, sedes(nombre))", opciones);
+    .select("id, numero, ncf, fecha, total, estado, cliente_id, clientes(nombre), sedes(nombre)", opciones);
   if (f.cliente) q = q.eq("cliente_id", f.cliente);
   if (f.contrato) q = q.eq("contrato_id", f.contrato);
   q = filtroTipo(q, f, "cliente_id");
@@ -228,9 +227,9 @@ export async function cargarOperaciones(
       total: eva.total,
       filas: eva.crudas.map((e) => ({
         fecha: fechaCorta(e.fecha),
-        referencia: `Solicitud #${e.solicitudes?.id}`,
-        cliente: e.solicitudes?.clientes?.nombre ?? "",
-        sede: e.solicitudes?.sedes?.nombre ?? "",
+        referencia: `Evaluación #${e.id}`,
+        cliente: e.clientes?.nombre ?? "",
+        sede: e.sedes?.nombre ?? "",
         detalle: `Team líder: ${e.perfiles?.nombre ?? "—"}`,
         estado: e.completada ? "Completada" : "En curso",
         monto: null,
@@ -258,7 +257,7 @@ export async function cargarOperaciones(
         fecha: fechaCorta(x.fecha),
         referencia: x.numero ?? `#${x.id}`,
         cliente: x.clientes?.nombre ?? "",
-        sede: x.solicitudes?.sedes?.nombre ?? "",
+        sede: x.sedes?.nombre ?? "",
         detalle: x.ncf ? `NCF ${x.ncf}` : "",
         estado: ESTADOS_FACTURA[x.estado]?.texto ?? x.estado,
         monto: Number(x.total),

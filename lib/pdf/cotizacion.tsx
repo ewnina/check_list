@@ -54,7 +54,7 @@ export type DatosCotizacion = {
   total: number;
   cliente: { nombre: string; rnc: string | null; direccion: string | null };
   sede: string | null;
-  solicitudId: number;
+  solicitudId: number | null;
   lineas: { descripcion: string; cantidad: number; precio: number; importe: number }[];
 };
 
@@ -96,7 +96,7 @@ export function CotizacionPDF({ datos, logo }: { datos: DatosCotizacion; logo: B
           <View style={e.bloque}>
             <Text style={e.etiqueta}>Servicio</Text>
             <Text>Ubicación: {datos.sede ?? "—"}</Text>
-            <Text>Solicitud #{datos.solicitudId}</Text>
+            {datos.solicitudId ? <Text>Solicitud #{datos.solicitudId}</Text> : null}
           </View>
         </View>
 

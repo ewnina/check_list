@@ -1,7 +1,6 @@
 # Cleanerfumi – App de gestión de servicios de fumigación
 
-App web para una empresa de control de plagas. Cubre el ciclo completo:
-**Solicitud del cliente → Evaluación de áreas (checklist) → Cotización → Factura → Servicio de fumigación → Resumen al cliente.**
+App web para una empresa de control de plagas. Cubre los procesos **Solicitud, Evaluación, Cotización, Factura, Servicio y Reporte al cliente, que son INDEPENDIENTES entre sí** (`migracion_independiente.sql`): cada documento lleva su propio `cliente_id` y `sede_id` y se puede crear solo. Los vínculos (`solicitud_id`, `evaluacion_id`, `cotizacion_id`, `factura_id`) son opcionales y se asocian a mano con el bloque «Asociar a» (`lib/vinculos.ts`, `components/layout/selector-vinculo.tsx`; deben ser del mismo cliente). Ningún proceso exige otro ni cambia su estado: el estado de la solicitud es manual (admin y supervisor). Ver `FLUJO_DE_TRABAJO.md`.
 
 Cada servicio tiene una condición comercial (`servicios.condicion`): `factura` (flujo anterior), `contrato` (cliente recurrente con contrato: sin cotización, se cobra con factura mensual o bajo demanda) o `sin_documento` (ejecutado antes de tener cotización o factura, autorizado por admin o supervisor con motivo; se documenta después). El estado de la solicitud refleja el avance operativo y nunca retrocede por la facturación. Los servicios y las facturas ya no dependen de una solicitud: llevan su propio `cliente_id`, así que las consultas deben usar `servicios.clientes` y `facturas.clientes`, no la cadena `facturas → solicitudes`.
 
@@ -213,6 +212,8 @@ Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE
 **RLS de clientes:** `migracion_servicio_rls.sql` agrega el select sobre `evaluacion_respuestas` y `servicio_personal`. Un cliente solo ve su propio `perfiles`; los nombres del personal de un servicio los obtiene con la función `nombres_servicio()` (`migracion_resumen.sql`).
 
 ## Estado del proyecto
+
+- [x] **Procesos independientes** (`migracion_independiente.sql`, un solo archivo; ejecutarlo en el SQL Editor antes de desplegar). Evaluaciones, cotizaciones, facturas y servicios tienen `cliente_id`/`sede_id` propios y vínculos opcionales. Altas directas: `/evaluaciones/nueva`, `/cotizaciones/nueva`, `/facturas/nueva` (solo admin), `/servicios/nuevo`; atajos opcionales con `?solicitud=`, `?evaluacion=` y `?cotizacion=`. Se eliminaron los pasos de la solicitud, la cotización aprobada obligatoria, la factura obligatoria para el servicio, la autorización «sin documento» y la actualización automática del estado de la solicitud (`facturada` y `en_servicio` ya no se usan). Condición nueva de servicio: `independiente`. **Lo que sigue más abajo describe el flujo encadenado anterior: donde contradiga esto, vale este punto.** Pendiente probar en el navegador
 
 - [x] Esquema de BD + RLS + checklist cargado
 - [x] **1. Solicitud**: crear, listar, ver detalle

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { fallo, idDe, rechazar, requireRol } from "@/lib/auth";
+import { idOpcional, validarVinculo } from "@/lib/vinculos";
 import { TIPOS_CON_RNC, TIPOS_FACTURA } from "@/lib/ncf";
 import { esFechaValida } from "@/lib/agenda/fechas";
 import { lineasDeContrato } from "@/lib/facturacion";
@@ -29,160 +30,130 @@ async function recalcularSubtotal(supabase: Supabase, facturaId: number) {
   if (e2) fallo("recalcularSubtotal/update", e2);
 }
 
-const ESTADOS_FACTURABLES = ["evaluada", "en_servicio", "completada"];
-
-/** Áreas de la última evaluación completada; si no dejó respuestas, las áreas de la sede. */
-async function areasEvaluadas(supabase: Supabase, solicitudId: number, sedeId: number | null) {
-  const areas = new Map<number, string>();
-  const { data: ev } = await supabase
-    .from("evaluaciones")
-    .select("id")
-    .eq("solicitud_id", solicitudId)
-    .eq("completada", true)
-    .order("id", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (ev) {
-    const { data } = await supabase.from("evaluacion_respuestas").select("area_id, areas(nombre)").eq("evaluacion_id", ev.id);
-    for (const r of (data ?? []) as any[]) areas.set(r.area_id, r.areas?.nombre ?? `Área ${r.area_id}`);
-  }
-  if (!areas.size && sedeId) {
-    const { data } = await supabase.from("areas").select("id, nombre").eq("sede_id", sedeId).order("id");
-    for (const a of data ?? []) areas.set(a.id, a.nombre);
-  }
-  return areas;
-}
-
-/** Factura sin cotización previa: solo admin, con motivo obligatorio que queda registrado. */
-export async function generarFacturaSinCotizacion(formData: FormData) {
+/** Factura independiente: cliente y sede propios, sin exigir solicitud ni cotización. Solo admin. */
+export async function crearFactura(formData: FormData) {
   const { supabase } = await requireRol("admin");
-  const solicitudId = idDe(formData, "solicitud_id");
-  const ruta = `/solicitudes/${solicitudId}?paso=factura`;
-  const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 500);
-  if (motivo.length < 5) rechazar(ruta, "Escribe el motivo para facturar sin cotización (mínimo 5 caracteres).");
+  const ruta = "/facturas/nueva";
+  const clienteId = idDe(formData, "cliente_id");
+  const sedeId = idOpcional(formData, "sede_id");
+  const solicitudId = idOpcional(formData, "solicitud_id");
+  const cotizacionId = idOpcional(formData, "cotizacion_id");
 
-  const { data: solicitud, error: eSolicitud } = await supabase
-    .from("solicitudes")
-    .select("estado, cliente_id, sede_id, contrato_id, clientes(requiere_ncf, tipo_ncf)")
-    .eq("id", solicitudId)
-    .single();
-  if (eSolicitud) fallo("generarFacturaSinCotizacion/solicitud", eSolicitud);
-  if (solicitud.contrato_id) rechazar(ruta, "Las solicitudes de contrato se facturan desde Facturación frecuencia.");
-  if (!ESTADOS_FACTURABLES.includes(solicitud.estado)) rechazar(ruta, "La solicitud no está lista para facturar: debe estar evaluada.");
+  const { data: cliente } = await supabase
+    .from("clientes")
+    .select("id, requiere_ncf, tipo_ncf")
+    .eq("id", clienteId)
+    .maybeSingle();
+  if (!cliente) rechazar(ruta, "El cliente no existe.");
 
-  const { data: existentes } = await supabase.from("facturas").select("id").eq("solicitud_id", solicitudId).neq("estado", "anulada");
-  if (existentes?.length) redirect(`/facturas/${existentes[0].id}`);
-
-  const areas = await areasEvaluadas(supabase, solicitudId, solicitud.sede_id);
-  const cliente: any = solicitud.clientes;
+  if (sedeId) {
+    const { data: sede } = await supabase.from("sedes").select("id").eq("id", sedeId).eq("cliente_id", clienteId).maybeSingle();
+    if (!sede) rechazar(ruta, "La sede no pertenece al cliente elegido.");
+  }
+  if (solicitudId && !(await validarVinculo(supabase, "solicitudes", solicitudId, clienteId))) {
+    rechazar(ruta, "La solicitud no pertenece al cliente elegido.");
+  }
+  if (cotizacionId && !(await validarVinculo(supabase, "cotizaciones", cotizacionId, clienteId))) {
+    rechazar(ruta, "La cotización no pertenece al cliente elegido.");
+  }
 
   const { data: factura, error } = await supabase
     .from("facturas")
     .insert({
+      cliente_id: clienteId,
+      sede_id: sedeId,
       solicitud_id: solicitudId,
-      cliente_id: solicitud.cliente_id,
-      ncf_tipo: cliente?.requiere_ncf ? cliente.tipo_ncf : null,
+      cotizacion_id: cotizacionId,
+      ncf_tipo: cliente.requiere_ncf ? cliente.tipo_ncf : null,
     })
     .select("id")
     .single();
-  if (error) fallo("generarFacturaSinCotizacion", error);
+  if (error) fallo("crearFactura", error);
 
-  const { error: eExcepcion } = await supabase.from("factura_excepciones").insert({ factura_id: factura.id, sin_cotizacion_motivo: motivo });
-  if (eExcepcion) {
-    await supabase.from("facturas").delete().eq("id", factura.id);
-    fallo("generarFacturaSinCotizacion/excepcion", eExcepcion);
+  let lineas: { factura_id: number; area_id: number | null; descripcion: string; cantidad: number; precio_unitario: number }[] = [];
+  if (cotizacionId) {
+    const { data: lineasCot, error: eLineas } = await supabase
+      .from("cotizacion_lineas")
+      .select("area_id, descripcion, cantidad, precio_unitario")
+      .eq("cotizacion_id", cotizacionId)
+      .order("id");
+    if (eLineas) fallo("crearFactura/lineasCotizacion", eLineas);
+    lineas = (lineasCot ?? []).map((l) => ({
+      factura_id: factura.id,
+      area_id: l.area_id,
+      descripcion: l.descripcion,
+      cantidad: Number(l.cantidad),
+      precio_unitario: Number(l.precio_unitario),
+    }));
+  } else {
+    const descripcion = String(formData.get("descripcion") ?? "").trim().slice(0, 300);
+    if (descripcion) {
+      lineas = [
+        {
+          factura_id: factura.id,
+          area_id: null,
+          descripcion,
+          cantidad: numero(formData.get("cantidad") || 1),
+          precio_unitario: numero(formData.get("precio") || 0),
+        },
+      ];
+    }
   }
 
-  if (areas.size) {
-    const { error: e2 } = await supabase.from("factura_lineas").insert(
-      [...areas].map(([area_id, nombre]) => ({
-        factura_id: factura.id,
-        area_id,
-        descripcion: `Servicio de control de plagas – ${nombre}`,
-        cantidad: 1,
-        precio_unitario: 0,
-      })),
-    );
-    if (e2) fallo("generarFacturaSinCotizacion/lineas", e2);
-  }
-
-  revalidatePath(`/solicitudes/${solicitudId}`);
-  redirect(`/facturas/${factura.id}`);
-}
-
-export async function generarFactura(formData: FormData) {
-  const { supabase } = await requireRol("admin");
-  const solicitudId = idDe(formData, "solicitud_id");
-
-  const { data: solicitud, error: eSolicitud } = await supabase
-    .from("solicitudes")
-    .select("estado, cliente_id, contrato_id, clientes(requiere_ncf, tipo_ncf)")
-    .eq("id", solicitudId)
-    .single();
-  if (eSolicitud) fallo("generarFactura/solicitud", eSolicitud);
-  if (!ESTADOS_FACTURABLES.includes(solicitud.estado)) {
-    rechazar(`/solicitudes/${solicitudId}`, "La solicitud no está lista para facturar: debe estar evaluada.");
-  }
-  if (solicitud.contrato_id) {
-    rechazar(`/solicitudes/${solicitudId}`, "Las solicitudes de contrato se facturan desde Facturación frecuencia.");
-  }
-  const cliente: any = solicitud.clientes;
-
-  const { data: existentes } = await supabase
-    .from("facturas")
-    .select("id")
-    .eq("solicitud_id", solicitudId)
-    .neq("estado", "anulada");
-  if (existentes?.length) redirect(`/facturas/${existentes[0].id}`);
-
-  const { data: cotizacion, error: eCot } = await supabase
-    .from("cotizaciones")
-    .select("id, notas")
-    .eq("solicitud_id", solicitudId)
-    .eq("estado", "aprobada")
-    .order("id", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (eCot) fallo("generarFactura/cotizacion", eCot);
-  if (!cotizacion) {
-    rechazar(`/solicitudes/${solicitudId}?paso=cotizacion`, "Para facturar primero se necesita una cotización aprobada por el cliente.");
-  }
-
-  const { data: lineasCot, error: eLineas } = await supabase
-    .from("cotizacion_lineas")
-    .select("area_id, descripcion, cantidad, precio_unitario")
-    .eq("cotizacion_id", cotizacion.id)
-    .order("id");
-  if (eLineas) fallo("generarFactura/lineasCotizacion", eLineas);
-
-  const { data: factura, error } = await supabase
-    .from("facturas")
-    .insert({
-      solicitud_id: solicitudId,
-      cliente_id: solicitud.cliente_id,
-      cotizacion_id: cotizacion.id,
-      ncf_tipo: cliente?.requiere_ncf ? cliente.tipo_ncf : null,
-    })
-    .select("id")
-    .single();
-  if (error) fallo("generarFactura", error);
-
-  if (lineasCot?.length) {
-    const { error: e2 } = await supabase.from("factura_lineas").insert(
-      lineasCot.map((l) => ({
-        factura_id: factura.id,
-        area_id: l.area_id,
-        descripcion: l.descripcion,
-        cantidad: l.cantidad,
-        precio_unitario: l.precio_unitario,
-      })),
-    );
-    if (e2) fallo("generarFactura/lineas", e2);
+  if (lineas.length) {
+    const { error: e2 } = await supabase.from("factura_lineas").insert(lineas);
+    if (e2) {
+      await supabase.from("facturas").delete().eq("id", factura.id);
+      fallo("crearFactura/lineas", e2);
+    }
     await recalcularSubtotal(supabase, factura.id);
   }
 
-  revalidatePath(`/solicitudes/${solicitudId}`);
+  revalidatePath("/facturas");
   redirect(`/facturas/${factura.id}`);
+}
+
+/** Asocia a mano la solicitud, la cotización y el servicio (todos del mismo cliente) o los quita con «Sin asociar». Solo admin. */
+export async function asociarFactura(formData: FormData) {
+  const { supabase } = await requireRol("admin");
+  const facturaId = idDe(formData, "factura_id");
+  const ruta = `/facturas/${facturaId}`;
+
+  const { data: factura } = await supabase.from("facturas").select("id, cliente_id").eq("id", facturaId).maybeSingle();
+  if (!factura) rechazar("/facturas", "Factura no encontrada.");
+
+  const solicitudId = idOpcional(formData, "solicitud_id");
+  const cotizacionId = idOpcional(formData, "cotizacion_id");
+  const servicioId = idOpcional(formData, "servicio_id");
+
+  if (solicitudId && !(await validarVinculo(supabase, "solicitudes", solicitudId, factura.cliente_id))) {
+    rechazar(ruta, "La solicitud no pertenece al cliente de la factura.");
+  }
+  if (cotizacionId && !(await validarVinculo(supabase, "cotizaciones", cotizacionId, factura.cliente_id))) {
+    rechazar(ruta, "La cotización no pertenece al cliente de la factura.");
+  }
+  if (servicioId && !(await validarVinculo(supabase, "servicios", servicioId, factura.cliente_id))) {
+    rechazar(ruta, "El servicio no pertenece al cliente de la factura.");
+  }
+
+  const { error } = await supabase
+    .from("facturas")
+    .update({ solicitud_id: solicitudId, cotizacion_id: cotizacionId })
+    .eq("id", facturaId);
+  if (error) fallo("asociarFactura", error);
+
+  let liberar = supabase.from("servicios").update({ factura_id: null }).eq("factura_id", facturaId);
+  if (servicioId) liberar = liberar.neq("id", servicioId);
+  const { error: e2 } = await liberar;
+  if (e2) fallo("asociarFactura/liberar", e2);
+
+  if (servicioId) {
+    const { error: e3 } = await supabase.from("servicios").update({ factura_id: facturaId }).eq("id", servicioId);
+    if (e3) fallo("asociarFactura/servicio", e3);
+  }
+
+  revalidatePath(ruta);
+  revalidatePath("/servicios");
 }
 
 // Campos de línea: d_<id> (descripción), c_<id> (cantidad), p_<id> (precio). Botón "eliminar" lleva el id.
@@ -261,7 +232,7 @@ export async function cambiarEstadoFactura(formData: FormData) {
 
   const { data: f } = await supabase
     .from("facturas")
-    .select("estado, subtotal, solicitud_id, ncf_tipo, clientes(rnc)")
+    .select("estado, subtotal, ncf_tipo, clientes(rnc)")
     .eq("id", facturaId)
     .single();
   if (!f) throw new Error("Factura no encontrada");
@@ -290,46 +261,8 @@ export async function cambiarEstadoFactura(formData: FormData) {
   const { error } = await supabase.from("facturas").update({ estado: nuevo }).eq("id", facturaId);
   if (error) fallo("cambiarEstadoFactura", error);
 
-  if (f.solicitud_id && nuevo === "emitida") {
-    // El estado de la solicitud refleja el avance operativo: facturar no hace retroceder una solicitud en servicio o completada.
-    const { error: e2 } = await supabase
-      .from("solicitudes")
-      .update({ estado: "facturada" })
-      .eq("id", f.solicitud_id)
-      .eq("estado", "evaluada");
-    if (e2) fallo("cambiarEstadoFactura/solicitud", e2);
-
-    // Un servicio ejecutado sin documento queda documentado al emitirse la factura.
-    const { error: e3 } = await supabase
-      .from("servicios")
-      .update({ factura_id: facturaId })
-      .eq("solicitud_id", f.solicitud_id)
-      .eq("condicion", "sin_documento")
-      .is("factura_id", null);
-    if (e3) fallo("cambiarEstadoFactura/servicio", e3);
-  } else if (f.solicitud_id && nuevo === "anulada") {
-    const { error: e2 } = await supabase
-      .from("solicitudes")
-      .update({ estado: "evaluada" })
-      .eq("id", f.solicitud_id)
-      .eq("estado", "facturada");
-    if (e2) fallo("cambiarEstadoFactura/solicitud", e2);
-  }
-
-  if (nuevo === "anulada") {
-    // La factura anulada ya no documenta el servicio: vuelve a quedar por documentar.
-    const { error: e4 } = await supabase
-      .from("servicios")
-      .update({ factura_id: null })
-      .eq("factura_id", facturaId)
-      .eq("condicion", "sin_documento");
-    if (e4) fallo("cambiarEstadoFactura/servicioAnulada", e4);
-  }
-
   revalidatePath(`/facturas/${facturaId}`);
-  revalidatePath("/servicios");
-  if (f.solicitud_id) revalidatePath(`/solicitudes/${f.solicitud_id}`);
-  revalidatePath("/solicitudes");
+  revalidatePath("/facturas");
 }
 
 /** Factura de un contrato (mensual o bajo demanda): cobra las visitas marcadas y las enlaza a la factura. Solo admin. */
@@ -344,7 +277,7 @@ export async function generarFacturaContrato(formData: FormData) {
 
   const { data: contrato } = await supabase
     .from("contratos")
-    .select("id, cliente_id, modalidad_cobro, tarifa, impuesto_pct, clientes(requiere_ncf, tipo_ncf)")
+    .select("id, cliente_id, sede_id, modalidad_cobro, tarifa, impuesto_pct, clientes(requiere_ncf, tipo_ncf)")
     .eq("id", contratoId)
     .maybeSingle();
   if (!contrato) rechazar("/facturas/mensual", "El contrato no existe.");
@@ -396,6 +329,7 @@ export async function generarFacturaContrato(formData: FormData) {
     .insert({
       solicitud_id: null,
       cliente_id: contrato.cliente_id,
+      sede_id: contrato.sede_id,
       contrato_id: contratoId,
       periodo_desde: desde,
       periodo_hasta: hasta,

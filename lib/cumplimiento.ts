@@ -62,13 +62,13 @@ export async function cargarResumen(supabase: Supabase, f: FiltrosOp, conMonto: 
 
   let qEvaluaciones: any = supabase
     .from("evaluaciones")
-    .select("id, solicitudes!inner(cliente_id, contrato_id, clientes(nombre))")
+    .select(`id, cliente_id, clientes(nombre)${f.contrato ? ", solicitudes!inner(contrato_id)" : ""}`)
     .eq("completada", true)
     .limit(10000);
   qEvaluaciones = aplicarRango(qEvaluaciones, "fecha", f);
-  if (f.cliente) qEvaluaciones = qEvaluaciones.eq("solicitudes.cliente_id", f.cliente);
+  if (f.cliente) qEvaluaciones = qEvaluaciones.eq("cliente_id", f.cliente);
   if (f.contrato) qEvaluaciones = qEvaluaciones.eq("solicitudes.contrato_id", f.contrato);
-  qEvaluaciones = filtroTipo(qEvaluaciones, f, "solicitudes.cliente_id");
+  qEvaluaciones = filtroTipo(qEvaluaciones, f, "cliente_id");
 
   let qSinDocumentar: any = supabase.from("servicios_por_documentar").select("cliente_id, cliente").limit(10000);
   if (f.cliente) qSinDocumentar = qSinDocumentar.eq("cliente_id", f.cliente);
@@ -139,7 +139,7 @@ export async function cargarResumen(supabase: Supabase, f: FiltrosOp, conMonto: 
     }
     r.hallazgos += (v.hallazgos ?? []).length;
   }
-  for (const e of (evaluaciones.data ?? []) as any[]) fila(e.solicitudes.cliente_id, e.solicitudes.clientes?.nombre).evaluaciones++;
+  for (const e of (evaluaciones.data ?? []) as any[]) fila(e.cliente_id, e.clientes?.nombre).evaluaciones++;
   for (const s of (sinDocumentar.data ?? []) as any[]) fila(s.cliente_id, s.cliente).sinDocumentar++;
 
   const fechasPorContrato = new Map<number, string[]>();
@@ -177,21 +177,21 @@ export function consultaEvaluaciones(supabase: Supabase, f: FiltrosOp, soloConte
     .from("evaluaciones")
     .select(
       soloConteo
-        ? "id, solicitudes!inner(cliente_id, contrato_id)"
-        : "id, fecha, completada, perfiles(nombre), solicitudes!inner(id, cliente_id, contrato_id, clientes(nombre), sedes(nombre)), evaluacion_respuestas(ok, observaciones, checklist_items(descripcion), areas(nombre))",
+        ? `id, cliente_id${f.contrato ? ", solicitudes!inner(contrato_id)" : ""}`
+        : `id, fecha, completada, solicitud_id, cliente_id, perfiles(nombre), clientes(nombre), sedes(nombre)${f.contrato ? ", solicitudes!inner(contrato_id)" : ""}, evaluacion_respuestas(ok, observaciones, checklist_items(descripcion), areas(nombre))`,
       soloConteo ? { count: "exact", head: true } : { count: "exact" },
     );
   if (!soloConteo) q = q.eq("evaluacion_respuestas.ok", false);
   q = aplicarRango(q, "fecha", f);
-  if (f.cliente) q = q.eq("solicitudes.cliente_id", f.cliente);
+  if (f.cliente) q = q.eq("cliente_id", f.cliente);
   if (f.contrato) q = q.eq("solicitudes.contrato_id", f.contrato);
-  q = filtroTipo(q, f, "solicitudes.cliente_id");
+  q = filtroTipo(q, f, "cliente_id");
   return soloConteo ? q : q.order("fecha", { ascending: false }).order("id", { ascending: false });
 }
 
 export type FilaEvaluacion = {
   id: number;
-  solicitudId: number;
+  solicitudId: number | null;
   fecha: string;
   cliente: string;
   sede: string;
@@ -205,10 +205,10 @@ export function normalizarEvaluacion(e: any): FilaEvaluacion {
   const respuestas = (e.evaluacion_respuestas ?? []) as any[];
   return {
     id: e.id,
-    solicitudId: e.solicitudes?.id,
+    solicitudId: e.solicitud_id ?? null,
     fecha: fechaCorta(e.fecha),
-    cliente: e.solicitudes?.clientes?.nombre ?? "",
-    sede: e.solicitudes?.sedes?.nombre ?? "",
+    cliente: e.clientes?.nombre ?? "",
+    sede: e.sedes?.nombre ?? "",
     teamLider: e.perfiles?.nombre ?? "—",
     completada: !!e.completada,
     itemsNo: respuestas.length,
