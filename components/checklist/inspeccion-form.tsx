@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Save } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -14,12 +14,12 @@ import {
   horaDe,
   progreso,
   validarInspeccion,
-  type AreaSede,
   type DatosInspeccion,
   type ErrorInspeccion,
   type FirmaForm,
   type ItemForm,
 } from "@/lib/checklist";
+import type { OpcionSede } from "@/lib/checklist-datos";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { AreaSection } from "./area-section";
@@ -37,7 +37,6 @@ export function InspeccionForm({
   inicial,
   sedes,
   lideres,
-  areasSede,
   fechaHora,
   firmaUrls,
   fotoUrls = {},
@@ -46,10 +45,8 @@ export function InspeccionForm({
   inspeccionId: number | null;
   numero: string | null;
   inicial: DatosInspeccion;
-  sedes: OpcionCombo[];
+  sedes: OpcionSede[];
   lideres: OpcionCombo[];
-  /** Áreas reales de las sedes: cada sección ofrece las de la sede elegida con su mismo tipo de área. */
-  areasSede: AreaSede[];
   fechaHora: string | null;
   firmaUrls: Vistas;
   fotoUrls?: Record<string, string>;
@@ -67,6 +64,22 @@ export function InspeccionForm({
   const [subiendoFoto, setSubiendoFoto] = useState<string | null>(null);
   const [errorFoto, setErrorFoto] = useState<{ clave: string; texto: string } | null>(null);
   const [ahora, setAhora] = useState<string | null>(fechaHora);
+  const [clienteId, setClienteId] = useState<number | null>(
+    () => sedes.find((s) => s.valor === inicial.sede_id)?.clienteId ?? null,
+  );
+
+  const clientes = useMemo<OpcionCombo[]>(() => {
+    const mapa = new Map<number, string>();
+    for (const s of sedes) if (s.clienteId !== null) mapa.set(s.clienteId, s.clienteNombre);
+    return [...mapa].map(([valor, texto]) => ({ valor, texto })).sort((a, b) => a.texto.localeCompare(b.texto, "es"));
+  }, [sedes]);
+  const sedesFiltradas = useMemo<OpcionCombo[]>(
+    () =>
+      clienteId === null
+        ? sedes
+        : sedes.filter((s) => s.clienteId === clienteId).map((s) => ({ valor: s.valor, texto: s.sede })),
+    [sedes, clienteId],
+  );
 
   useEffect(() => {
     if (!fechaHora) setAhora(new Date().toISOString());
@@ -210,10 +223,27 @@ export function InspeccionForm({
     <div className={`flex flex-col gap-4 ${soloLectura ? "" : "pb-24"}`}>
       <div id="encabezado" className="scroll-mt-20 md:sticky md:top-14 md:z-10">
         <Card>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <Combobox
+              etiqueta="Cliente"
+              opciones={clientes}
+              valor={clienteId}
+              onCambio={(v) => {
+                const nuevo = Number(v);
+                if (nuevo === clienteId) return;
+                setClienteId(nuevo);
+                setDatos((d) =>
+                  sedes.find((s) => s.valor === d.sede_id)?.clienteId === nuevo
+                    ? d
+                    : { ...d, sede_id: null, areas: d.areas.map((a) => ({ ...a, area_id: null })) },
+                );
+              }}
+              placeholder="Todos los clientes"
+              deshabilitado={bloqueado}
+            />
             <Combobox
               etiqueta="Lugar"
-              opciones={sedes}
+              opciones={sedesFiltradas}
               valor={datos.sede_id}
               onCambio={(v) =>
                 setDatos((d) => ({ ...d, sede_id: Number(v), areas: d.areas.map((a) => ({ ...a, area_id: null })) }))
@@ -255,8 +285,6 @@ export function InspeccionForm({
           onAlternar={() => setAbiertas((a) => a.map((x, j) => (j === i ? !x : x)))}
           onCambioItem={(j, c) => cambiarItem(i, j, c)}
           onNoAplica={(v) => cambiarNoAplica(i, v)}
-          opcionesArea={areasSede.filter((a) => a.sede_id === datos.sede_id && a.tipo_area_id === area.tipo_area_id)}
-          onArea={(areaId) => setDatos((d) => ({ ...d, areas: d.areas.map((x, j) => (j === i ? { ...x, area_id: areaId } : x)) }))}
           soloLectura={bloqueado}
           errores={errores}
           fotoUrls={urlsFotos}

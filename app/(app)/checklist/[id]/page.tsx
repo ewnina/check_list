@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Download, Wrench } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { cargarCatalogo } from "@/lib/checklist-datos";
-import { fechaDe, fechaHoraDe, itemsConNo, type AreaSede, type DatosInspeccion } from "@/lib/checklist";
+import { fechaDe, fechaHoraDe, itemsConNo, type DatosInspeccion } from "@/lib/checklist";
 import { candidatosVinculo } from "@/lib/vinculos";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { SelectorVinculo } from "@/components/layout/selector-vinculo";
@@ -58,10 +58,6 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
           fotos: [...it.inspeccion_item_fotos].sort((f: any, g: any) => f.id - g.id).map((f: any) => f.storage_path as string),
         })),
     }));
-
-  const areasSede: AreaSede[] = catalogo
-    ? catalogo.areasSede
-    : ((i.inspeccion_areas ?? []) as any[]).filter((a) => a.areas).map((a) => a.areas as AreaSede);
 
   const [solicitudes, servicioExistente] = esEmpleado
     ? await Promise.all([
@@ -176,12 +172,19 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
       )}
       <InspeccionForm
         inspeccionId={i.id}
-        areasSede={areasSede}
         numero={i.numero}
         fechaHora={i.fecha_hora}
         inicial={inicial}
         soloLectura={soloLectura}
-        sedes={catalogo?.sedes ?? [{ valor: i.sede_id, texto: textoSede }]}
+        sedes={catalogo?.sedes ?? [
+          {
+            valor: i.sede_id,
+            texto: textoSede,
+            sede: sede?.nombre ?? "—",
+            clienteId: (i.cliente_id ?? null) as number | null,
+            clienteNombre: sede?.clientes?.nombre ?? "—",
+          },
+        ]}
         lideres={catalogo?.lideres ?? [{ valor: i.team_leader_id, texto: i.team_leader_nombre }]}
         fotoUrls={Object.fromEntries(urls)}
         firmaUrls={{
