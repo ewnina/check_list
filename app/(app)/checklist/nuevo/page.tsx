@@ -23,7 +23,7 @@ async function Contenido() {
         lideres={lideres}
         firmaUrls={{ realizo: null, recibio: null }}
         inicial={{
-          sede_id: null,
+          sede_ids: [],
           team_leader_id: lideres.some((l) => l.valor === user.id) ? user.id : null,
           areas,
           realizo: { nombre: "", ruta: null, at: null },

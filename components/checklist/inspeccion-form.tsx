@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Save } from "lucide-react";
+import { CheckCircle2, Save, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { guardarInspeccion } from "@/app/(app)/checklist/acciones";
 import { comprimirImagen } from "@/lib/imagen-cliente";
@@ -65,7 +65,7 @@ export function InspeccionForm({
   const [errorFoto, setErrorFoto] = useState<{ clave: string; texto: string } | null>(null);
   const [ahora, setAhora] = useState<string | null>(fechaHora);
   const [clienteId, setClienteId] = useState<number | null>(
-    () => sedes.find((s) => s.valor === inicial.sede_id)?.clienteId ?? null,
+    () => sedes.find((s) => s.valor === inicial.sede_ids[0])?.clienteId ?? null,
   );
 
   const clientes = useMemo<OpcionCombo[]>(() => {
@@ -73,13 +73,21 @@ export function InspeccionForm({
     for (const s of sedes) if (s.clienteId !== null) mapa.set(s.clienteId, s.clienteNombre);
     return [...mapa].map(([valor, texto]) => ({ valor, texto })).sort((a, b) => a.texto.localeCompare(b.texto, "es"));
   }, [sedes]);
-  const sedesFiltradas = useMemo<OpcionCombo[]>(
+  const sedesDisponibles = useMemo<OpcionCombo[]>(
     () =>
-      clienteId === null
-        ? sedes
-        : sedes.filter((s) => s.clienteId === clienteId).map((s) => ({ valor: s.valor, texto: s.sede })),
-    [sedes, clienteId],
+      sedes
+        .filter((s) => !datos.sede_ids.includes(s.valor as number) && (clienteId === null || s.clienteId === clienteId))
+        .map((s) => (clienteId === null ? s : { valor: s.valor, texto: s.sede })),
+    [sedes, clienteId, datos.sede_ids],
   );
+
+  function cambiarSedes(ids: number[]) {
+    setDatos((d) => ({
+      ...d,
+      sede_ids: ids,
+      areas: ids[0] === d.sede_ids[0] ? d.areas : d.areas.map((a) => ({ ...a, area_id: null })),
+    }));
+  }
 
   useEffect(() => {
     if (!fechaHora) setAhora(new Date().toISOString());
@@ -232,23 +240,21 @@ export function InspeccionForm({
                 const nuevo = Number(v);
                 if (nuevo === clienteId) return;
                 setClienteId(nuevo);
-                setDatos((d) =>
-                  sedes.find((s) => s.valor === d.sede_id)?.clienteId === nuevo
-                    ? d
-                    : { ...d, sede_id: null, areas: d.areas.map((a) => ({ ...a, area_id: null })) },
-                );
+                cambiarSedes(datos.sede_ids.filter((id) => sedes.find((s) => s.valor === id)?.clienteId === nuevo));
               }}
               placeholder="Todos los clientes"
               deshabilitado={bloqueado}
             />
             <Combobox
               etiqueta="Lugar"
-              opciones={sedesFiltradas}
-              valor={datos.sede_id}
-              onCambio={(v) =>
-                setDatos((d) => ({ ...d, sede_id: Number(v), areas: d.areas.map((a) => ({ ...a, area_id: null })) }))
-              }
-              placeholder="Cliente · Sede"
+              opciones={sedesDisponibles}
+              valor={null}
+              onCambio={(v) => {
+                const id = Number(v);
+                if (clienteId === null) setClienteId(sedes.find((s) => s.valor === id)?.clienteId ?? null);
+                cambiarSedes([...datos.sede_ids, id]);
+              }}
+              placeholder={datos.sede_ids.length ? "Agregar otra sede..." : "Escribe para buscar..."}
               deshabilitado={bloqueado}
               error={errorDe("sede")}
             />
@@ -268,6 +274,50 @@ export function InspeccionForm({
               Hora
               <input readOnly value={ahora ? horaDe(ahora) : ""} className={campoTexto} />
             </label>
+            {(datos.sede_ids.length > 0 || (!bloqueado && clienteId !== null && sedesDisponibles.length > 0)) && (
+              <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span className="font-medium">
+                    {datos.sede_ids.length} {datos.sede_ids.length === 1 ? "sede seleccionada" : "sedes seleccionadas"}
+                  </span>
+                  {!bloqueado && clienteId !== null && sedesDisponibles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => cambiarSedes([...datos.sede_ids, ...sedesDisponibles.map((s) => s.valor as number)])}
+                      className="cursor-pointer text-primary hover:underline"
+                    >
+                      Agregar todas las del cliente ({sedesDisponibles.length})
+                    </button>
+                  )}
+                  {!bloqueado && datos.sede_ids.length > 1 && (
+                    <button type="button" onClick={() => cambiarSedes(datos.sede_ids.slice(0, 1))} className="cursor-pointer text-danger hover:underline">
+                      Quitar todas menos la primera
+                    </button>
+                  )}
+                </div>
+                <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                  {datos.sede_ids.map((id, n) => (
+                    <li key={id} className="flex items-center gap-1 rounded bg-brand/30 px-2 py-1 text-xs">
+                      <span>
+                        {sedes.find((s) => s.valor === id)?.sede ?? "—"}
+                        {n === 0 && datos.sede_ids.length > 1 && <span className="ml-1 text-muted-foreground">(principal)</span>}
+                      </span>
+                      {!bloqueado && (
+                        <button
+                          type="button"
+                          onClick={() => cambiarSedes(datos.sede_ids.filter((x) => x !== id))}
+                          aria-label={`Quitar ${sedes.find((s) => s.valor === id)?.sede ?? "sede"}`}
+                          title="Quitar"
+                          className="cursor-pointer rounded p-0.5 hover:bg-danger/20"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
           {numero && <p className="mt-2 font-mono text-xs text-muted-foreground">{numero}</p>}
           <div className="mt-3 hidden md:block">{barra}</div>

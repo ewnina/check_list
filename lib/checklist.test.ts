@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cumplimiento, itemsConNo, payloadInspeccion, progreso, validarInspeccion, type DatosInspeccion } from "./checklist";
+import { cumplimiento, itemsConNo, payloadInspeccion, progreso, textoLugar, validarInspeccion, type DatosInspeccion } from "./checklist";
 
 const RUTA = "checklist_123e4567-e89b-12d3-a456-426614174000/firma_realizo_1.png";
 const RUTA2 = "checklist_123e4567-e89b-12d3-a456-426614174000/firma_recibio_2.png";
@@ -7,7 +7,7 @@ const LIDER = "123e4567-e89b-12d3-a456-426614174000";
 
 function base(): DatosInspeccion {
   return {
-    sede_id: 1,
+    sede_ids: [1],
     team_leader_id: LIDER,
     areas: [
       { tipo_area_id: 1, area_id: null, area_nombre: "Cocina", no_aplica: false, items: [
@@ -33,7 +33,7 @@ describe("validarInspeccion", () => {
     d.areas[0].items[0].resultado = null;
     d.realizo = { nombre: "", ruta: null, at: null };
     expect(validarInspeccion(d, false).ok).toBe(true);
-    d.sede_id = null;
+    d.sede_ids = [];
     expect(validarInspeccion(d, false).ok).toBe(false);
   });
 
@@ -130,5 +130,21 @@ describe("itemsConNo", () => {
     d.areas[0].items[0].resultado = "no";
     d.areas[1].items[0].resultado = "no";
     expect(itemsConNo(d.areas)).toBe(1);
+  });
+});
+
+describe("varias sedes", () => {
+  it("exige al menos una sede y envía la primera como principal", () => {
+    const d = base();
+    d.sede_ids = [5, 3, 9];
+    expect(validarInspeccion(d, false).ok).toBe(true);
+    const p = payloadInspeccion(d);
+    expect(p.sede_id).toBe(5);
+    expect(p.sede_ids).toEqual([5, 3, 9]);
+  });
+
+  it("textoLugar resume las sedes sobrantes", () => {
+    expect(textoLugar("Barrick", ["A", "B"])).toBe("Barrick · A, B");
+    expect(textoLugar("Barrick", ["A", "B", "C", "D"], 2)).toBe("Barrick · A, B +2 más");
   });
 });

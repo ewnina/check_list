@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Download, Wrench } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { cargarCatalogo } from "@/lib/checklist-datos";
-import { fechaDe, fechaHoraDe, itemsConNo, type DatosInspeccion } from "@/lib/checklist";
+import { fechaDe, fechaHoraDe, itemsConNo, textoLugar, type DatosInspeccion } from "@/lib/checklist";
 import { candidatosVinculo } from "@/lib/vinculos";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { SelectorVinculo } from "@/components/layout/selector-vinculo";
@@ -28,7 +28,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, sede_id, cliente_id, solicitud_id, team_leader_id, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_areas(id, tipo_area_id, area_id, areas(id, sede_id, tipo_area_id, nombre), area_nombre, no_aplica, orden, inspeccion_items(id, item_id, item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, sede_id, cliente_id, solicitud_id, team_leader_id, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_sedes(sede_id, orden, sedes(nombre)), inspeccion_areas(id, tipo_area_id, area_id, areas(id, sede_id, tipo_area_id, nombre), area_nombre, no_aplica, orden, inspeccion_items(id, item_id, item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", inspeccionId)
     .maybeSingle();
@@ -38,7 +38,11 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
   const soloLectura = finalizada || !esEmpleado;
 
   const sede: any = i.sedes;
-  const textoSede = `${sede?.clientes?.nombre ?? "—"} · ${sede?.nombre ?? "—"}`;
+  const sedesInsp = [...((i.inspeccion_sedes ?? []) as any[])]
+    .sort((a, b) => a.orden - b.orden)
+    .map((s) => ({ id: s.sede_id as number, nombre: (s.sedes?.nombre ?? "—") as string }));
+  if (!sedesInsp.length) sedesInsp.push({ id: i.sede_id as number, nombre: sede?.nombre ?? "—" });
+  const textoSede = textoLugar(sede?.clientes?.nombre, sedesInsp.map((s) => s.nombre));
   const catalogo = soloLectura ? null : await cargarCatalogo(supabase);
 
   const areas = [...((i.inspeccion_areas ?? []) as any[])]
@@ -86,7 +90,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
       : { data: [] };
 
   const inicial: DatosInspeccion = {
-    sede_id: i.sede_id,
+    sede_ids: sedesInsp.map((s) => s.id),
     team_leader_id: i.team_leader_id,
     areas,
     realizo: { nombre: i.nombre_realizo ?? "", ruta: i.firma_realizo_url, at: i.firma_realizo_at },
@@ -121,7 +125,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
               )}
               {esEmpleado && (
                 <EnviarInspeccion
-                  datos={{ inspeccionId: i.id, numero: i.numero, lugar: textoSede, fecha: fechaDe(i.fecha_hora) }}
+                  datos={{ inspeccionId: i.id, numero: i.numero, lugar: textoLugar(sede?.clientes?.nombre, sedesInsp.map((s) => s.nombre), 3), fecha: fechaDe(i.fecha_hora) }}
                   correoConfigurado={!!process.env.RESEND_API_KEY && !!process.env.RESEND_FROM}
                 />
               )}
@@ -176,15 +180,16 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
         fechaHora={i.fecha_hora}
         inicial={inicial}
         soloLectura={soloLectura}
-        sedes={catalogo?.sedes ?? [
-          {
-            valor: i.sede_id,
-            texto: textoSede,
-            sede: sede?.nombre ?? "—",
+        sedes={
+          catalogo?.sedes ??
+          sedesInsp.map((s) => ({
+            valor: s.id,
+            texto: s.nombre,
+            sede: s.nombre,
             clienteId: (i.cliente_id ?? null) as number | null,
             clienteNombre: sede?.clientes?.nombre ?? "—",
-          },
-        ]}
+          }))
+        }
         lideres={catalogo?.lideres ?? [{ valor: i.team_leader_id, texto: i.team_leader_nombre }]}
         fotoUrls={Object.fromEntries(urls)}
         firmaUrls={{

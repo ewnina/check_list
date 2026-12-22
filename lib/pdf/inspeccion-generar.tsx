@@ -1,6 +1,6 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import type { createClient } from "@/lib/supabase/server";
-import { fechaDe, fechaHoraDe, horaDe } from "@/lib/checklist";
+import { fechaDe, fechaHoraDe, horaDe, textoLugar } from "@/lib/checklist";
 import { cargarLogo } from "./empresa";
 import { InspeccionPDF, type DatosInspeccionPDF } from "./inspeccion";
 
@@ -17,15 +17,17 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_sedes(orden, sedes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", id)
     .maybeSingle();
   if (!i || i.estado !== "finalizada") return null;
 
   const sede: any = i.sedes;
-  const lugar = `${sede?.clientes?.nombre ?? "—"} · ${sede?.nombre ?? "—"}`;
-  const resumen = { numero: i.numero as string, lugar, fecha: fechaDe(i.fecha_hora) };
+  const nombresSedes = [...((i.inspeccion_sedes ?? []) as any[])].sort((a, b) => a.orden - b.orden).map((s) => s.sedes?.nombre as string);
+  const sedesTexto = nombresSedes.length ? nombresSedes : [sede?.nombre];
+  const lugar = textoLugar(sede?.clientes?.nombre, sedesTexto);
+  const resumen = { numero: i.numero as string, lugar: textoLugar(sede?.clientes?.nombre, sedesTexto, 3), fecha: fechaDe(i.fecha_hora) };
 
   if (i.pdf_path && !forzar) {
     const { data } = await supabase.storage.from(BUCKET_PDF).download(i.pdf_path);

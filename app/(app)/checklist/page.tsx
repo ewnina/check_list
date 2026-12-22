@@ -23,6 +23,12 @@ import { Paginacion } from "@/components/layout/paginacion";
 import { TablaDatos, type Columna } from "@/components/layout/tabla";
 
 const RUTA = "/checklist";
+
+function nombresSedes(f: any) {
+  const nombres = [...(f.inspeccion_sedes ?? [])].sort((a: any, b: any) => a.orden - b.orden).map((s: any) => s.sedes?.nombre ?? "—");
+  if (!nombres.length) return f.sedes?.nombre;
+  return nombres.length > 3 ? `${nombres.slice(0, 3).join(", ")} +${nombres.length - 3} más` : nombres.join(", ");
+}
 const ESTADOS: Record<string, { texto: string; color: string }> = {
   borrador: { texto: "Borrador", color: "bg-warning text-warning-foreground" },
   finalizada: { texto: "Finalizada", color: "bg-success text-success-foreground" },
@@ -38,7 +44,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
 
   let consulta = supabase
     .from("inspecciones")
-    .select("id, numero, estado, fecha_hora, solicitud_id, team_leader_nombre, sedes(nombre), clientes(nombre)", { count: "exact" })
+    .select("id, numero, estado, fecha_hora, solicitud_id, team_leader_nombre, sedes(nombre), inspeccion_sedes(orden, sedes(nombre)), clientes(nombre)", { count: "exact" })
     .order("id", { ascending: false })
     .range(filas.desde, filas.hasta);
 
@@ -70,7 +76,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (f) => (
         <>
           <span className="block font-medium">{f.clientes?.nombre}</span>
-          <span className="text-xs text-muted-foreground">{f.sedes?.nombre}</span>
+          <span className="text-xs text-muted-foreground">{nombresSedes(f)}</span>
         </>
       ),
     },

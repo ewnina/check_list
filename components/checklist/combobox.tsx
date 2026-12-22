@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -31,12 +31,28 @@ export function Combobox({
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [activo, setActivo] = useState(0);
+  const entrada = useRef<HTMLInputElement>(null);
+  const [sinCompletar, setSinCompletar] = useState(false);
 
   const seleccionada = opciones.find((o) => o.valor === valor);
   const filtradas = useMemo(() => {
     const q = normalizar(busqueda.trim());
     return q ? opciones.filter((o) => normalizar(o.texto).includes(q)) : opciones;
   }, [opciones, busqueda]);
+
+  // Autocompletado en línea: la primera opción que empieza con lo escrito completa el texto (resaltado).
+  const sugerida = useMemo(() => {
+    if (!abierto || !busqueda || sinCompletar) return null;
+    const q = normalizar(busqueda);
+    return filtradas.find((o) => normalizar(o.texto.slice(0, busqueda.length)) === q) ?? null;
+  }, [abierto, busqueda, filtradas, sinCompletar]);
+  const completado = sugerida ? busqueda + sugerida.texto.slice(busqueda.length) : busqueda;
+
+  useLayoutEffect(() => {
+    if (sugerida && entrada.current && document.activeElement === entrada.current) {
+      entrada.current.setSelectionRange(busqueda.length, completado.length);
+    }
+  }, [sugerida, busqueda, completado]);
 
   function elegir(o: OpcionCombo) {
     onCambio(o.valor);
@@ -54,7 +70,12 @@ export function Combobox({
       setActivo((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter" && abierto) {
       e.preventDefault();
-      if (filtradas[activo]) elegir(filtradas[activo]);
+      const o = sugerida ?? filtradas[activo];
+      if (o) elegir(o);
+    } else if (e.key === "Tab" && abierto && sugerida) {
+      elegir(sugerida);
+    } else if (e.key === "Backspace" || e.key === "Delete") {
+      setSinCompletar(true);
     } else if (e.key === "Escape") {
       setAbierto(false);
       setBusqueda("");
@@ -78,6 +99,7 @@ export function Combobox({
       <div className="relative">
         <input
           id={id}
+          ref={entrada}
           type="text"
           role="combobox"
           aria-expanded={abierto}
@@ -87,14 +109,16 @@ export function Combobox({
           autoComplete="off"
           disabled={deshabilitado}
           placeholder={placeholder}
-          value={abierto ? busqueda : (seleccionada?.texto ?? "")}
+          value={abierto ? completado : (seleccionada?.texto ?? "")}
           onFocus={() => {
             setAbierto(true);
             setBusqueda("");
             setActivo(0);
           }}
           onChange={(e) => {
-            setBusqueda(e.target.value);
+            const escrito = e.target.value.slice(0, e.target.selectionStart ?? e.target.value.length);
+            setSinCompletar(/^delete/.test((e.nativeEvent as InputEvent).inputType ?? ""));
+            setBusqueda(escrito);
             setAbierto(true);
             setActivo(0);
           }}
@@ -123,7 +147,7 @@ export function Combobox({
               onMouseEnter={() => setActivo(i)}
               className={cn(
                 "cursor-pointer px-3 py-2 text-sm",
-                i === activo && "bg-accent",
+                (sugerida ? o.valor === sugerida.valor : i === activo) && "bg-accent",
                 o.valor === valor && "font-semibold",
               )}
             >

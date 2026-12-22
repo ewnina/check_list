@@ -27,7 +27,7 @@ export async function guardarInspeccion(id: number | null, datos: unknown, final
 
   const idsArea = [...new Set(d.areas.map((a) => a.area_id).filter((x): x is number => x !== null))];
   if (idsArea.length) {
-    const { data: validas } = await supabase.from("areas").select("id, tipo_area_id").eq("sede_id", d.sede_id!).in("id", idsArea);
+    const { data: validas } = await supabase.from("areas").select("id, tipo_area_id").eq("sede_id", d.sede_ids[0]).in("id", idsArea);
     const tipoDe = new Map((validas ?? []).map((a) => [a.id as number, a.tipo_area_id as number]));
     const mal = d.areas.some((a) => a.area_id !== null && tipoDe.get(a.area_id) !== a.tipo_area_id);
     if (mal) return { ok: false, mensaje: "Un área elegida no pertenece a la sede o no coincide con el tipo de la sección." };

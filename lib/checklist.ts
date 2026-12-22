@@ -28,7 +28,8 @@ export type AreaSede = { id: number; sede_id: number; tipo_area_id: number | nul
 export type FirmaForm = { nombre: string; ruta: string | null; at: string | null };
 
 export type DatosInspeccion = {
-  sede_id: number | null;
+  /** Sedes del check list, todas del mismo cliente; la primera es la principal. */
+  sede_ids: number[];
   team_leader_id: string | null;
   areas: AreaForm[];
   realizo: FirmaForm;
@@ -61,7 +62,7 @@ const firmaSchema = z.object({
 });
 
 const esquemaBase = z.object({
-  sede_id: z.number().int().positive().nullable(),
+  sede_ids: z.array(z.number().int().positive()).max(300),
   team_leader_id: z.string().uuid().nullable(),
   areas: z.array(areaSchema).max(30),
   realizo: firmaSchema,
@@ -83,7 +84,7 @@ export function validarInspeccion(datos: unknown, finalizar: boolean) {
 
   const d = base.data;
   const errores: ErrorInspeccion[] = [];
-  if (!d.sede_id) errores.push({ area: null, campo: "sede", mensaje: "Selecciona el lugar" });
+  if (!d.sede_ids.length) errores.push({ area: null, campo: "sede", mensaje: "Selecciona al menos un lugar" });
   if (!d.team_leader_id) errores.push({ area: null, campo: "lider", mensaje: "Selecciona el Team Líder" });
 
   if (finalizar) {
@@ -126,6 +127,14 @@ export function cumplimiento(areas: AreaForm[]) {
   return Math.round((items.filter((i) => i.resultado === "ok").length / items.length) * 100);
 }
 
+/** «Cliente · Sede 1, Sede 2»; con `max` resume el resto como «+N más». */
+export function textoLugar(cliente: string | null | undefined, sedes: (string | null | undefined)[], max = Infinity) {
+  const nombres = sedes.map((s) => s ?? "—");
+  const visibles = nombres.slice(0, max).join(", ");
+  const resto = nombres.length - Math.min(nombres.length, max);
+  return `${cliente ?? "—"} · ${visibles || "—"}${resto > 0 ? ` +${resto} más` : ""}`;
+}
+
 const ZONA_RD = "America/Santo_Domingo";
 
 /** dd-mm-aaaa en hora de República Dominicana. */
@@ -144,7 +153,8 @@ export const fechaHoraDe = (iso: string | Date) => `${fechaDe(iso)} ${horaDe(iso
 /** Cuerpo que recibe `guardar_inspeccion()`: las secciones «No aplica» van sin respuestas ni fotos. */
 export function payloadInspeccion(d: DatosInspeccion) {
   return {
-    sede_id: d.sede_id,
+    sede_id: d.sede_ids[0] ?? null,
+    sede_ids: d.sede_ids,
     team_leader_id: d.team_leader_id,
     nombre_realizo: d.realizo.nombre,
     firma_realizo_url: d.realizo.ruta,
