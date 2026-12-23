@@ -10,7 +10,8 @@ import { FormularioContrato, valoresDeParams, type ValoresContrato } from "@/com
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
-import { abrirServicioMes, guardarContrato } from "../acciones";
+import { BotonEliminar } from "@/components/layout/boton-eliminar";
+import { abrirServicioMes, eliminarContrato, guardarContrato } from "../acciones";
 
 const campo = "w-full rounded border bg-card px-3 py-2";
 
@@ -71,7 +72,23 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
         titulo={c.nombre}
         subtitulo={(c.clientes as any)?.nombre}
         migas={[{ texto: "Contratos", href: "/admin/contratos" }, { texto: `#${c.id}` }]}
-        acciones={<span className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${estadoVisual.color}`}>{estadoVisual.texto}</span>}
+        acciones={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`whitespace-nowrap rounded px-2 py-1 text-xs font-medium ${estadoVisual.color}`}>{estadoVisual.texto}</span>
+            {esAdmin && (
+              <BotonEliminar
+                accion={eliminarContrato}
+                campo="contrato_id"
+                id={c.id}
+                titulo={`Eliminar el contrato ${c.nombre}`}
+                confirmacion={`¿Eliminar el contrato "${c.nombre}"?
+
+Esta acción no se puede deshacer. Si ya tiene servicios, facturas o solicitudes no se podrá eliminar.`}
+                conTexto
+              />
+            )}
+          </div>
+        }
       />
 
       <AvisoError mensaje={uno(sp.error)} />

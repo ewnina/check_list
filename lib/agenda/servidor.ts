@@ -207,6 +207,27 @@ export function reglaGuardada(valor: unknown): ReglaRecurrencia | null {
 }
 
 /** Comprueba que todos los perfiles existan y no sean clientes. */
+/** Cliente y sedes de un evento «Check list»: las sedes deben ser del cliente. Devuelve el nombre del cliente o un mensaje de error. */
+export async function validarSedesCliente(
+  supabase: Supabase,
+  clienteId: number,
+  sedeIds: number[],
+): Promise<{ cliente: string } | { error: string }> {
+  const [cliente, sedes] = await Promise.all([
+    supabase.from("clientes").select("nombre").eq("id", clienteId).maybeSingle(),
+    supabase.from("sedes").select("id").eq("cliente_id", clienteId).in("id", sedeIds),
+  ]);
+  if (cliente.error || sedes.error) {
+    console.error("[agenda/sedes]", cliente.error?.message ?? sedes.error?.message);
+    return { error: "No se pudo validar el cliente y las sedes." };
+  }
+  if (!cliente.data) return { error: "El cliente no existe." };
+  if ((sedes.data ?? []).length !== sedeIds.length) return { error: "Alguna sede no pertenece al cliente elegido." };
+  return { cliente: cliente.data.nombre as string };
+}
+
+export const tituloChecklist = (cliente: string) => `Check list · ${cliente}`;
+
 export async function personalValido(supabase: Supabase, ids: string[]): Promise<boolean> {
   if (!ids.length) return true;
   const { data, error } = await supabase.from("perfiles").select("id").in("id", ids).neq("rol", "cliente");

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Eye, Moon, Pencil, Plus, Sun, Trash2, Users } from "lucide-react";
+import { Check, ClipboardCheck, Eye, Moon, Pencil, Plus, Sun, Trash2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EQUIPOS, ESTADOS_AGENDA, TIPOS, fechaLarga, rangoHorario } from "@/lib/agenda/constantes";
 import { diaSemana } from "@/lib/agenda/fechas";
@@ -88,6 +88,13 @@ export function PanelDia({
 
                 {esEmpleado && (
                   <Acciones>
+                    {e.tipo === "checklist" && e.clienteId && e.sedeIds.length > 0 && e.estado !== "cancelada" && (
+                      <AccionIcono
+                        href={`/checklist/nuevo?sedes=${e.sedeIds.join(",")}`}
+                        titulo={`Iniciar el check list de ${e.titulo}`}
+                        icono={ClipboardCheck}
+                      />
+                    )}
                     {e.servicioId && (
                       <AccionIcono href={`/servicios/${e.servicioId}`} titulo={`Ver el servicio de ${e.titulo}`} icono={Eye} />
                     )}

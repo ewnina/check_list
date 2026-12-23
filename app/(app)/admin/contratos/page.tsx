@@ -7,7 +7,10 @@ import { CICLOS, ESTADOS_CONTRATO, MODALIDADES, estadoContrato } from "@/lib/con
 import { fechaCorta, moneda } from "@/lib/fumi";
 import { enteroPositivo, hayFiltros as hayFiltrosDe, hrefLista, leerBase, mensajeVacio, rangoFilas, uno, type Params } from "@/lib/listas";
 import { hoyISO } from "@/lib/agenda/servidor";
+import { eliminarContrato } from "./acciones";
 import { AccionIcono, Acciones } from "@/components/layout/accion-icono";
+import { AvisoError } from "@/components/layout/aviso-error";
+import { BotonEliminar } from "@/components/layout/boton-eliminar";
 import { ContentHeader } from "@/components/layout/content-header";
 import { FiltrosLista } from "@/components/layout/filtros-lista";
 import { Paginacion } from "@/components/layout/paginacion";
@@ -98,6 +101,17 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (c) => (
         <Acciones>
           <AccionIcono href={`${RUTA}/${c.id}`} titulo={`Ver el contrato ${c.nombre}`} icono={Eye} />
+          {esAdmin && (
+            <BotonEliminar
+              accion={eliminarContrato}
+              campo="contrato_id"
+              id={c.id}
+              titulo={`Eliminar el contrato ${c.nombre}`}
+              confirmacion={`¿Eliminar el contrato "${c.nombre}"?
+
+Esta acción no se puede deshacer. Si ya tiene servicios, facturas o solicitudes no se podrá eliminar.`}
+            />
+          )}
         </Acciones>
       ),
     },
@@ -121,6 +135,7 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
         }
       />
 
+      <AvisoError mensaje={uno(sp.error)} />
       <FiltrosLista
         q={{ valor: b.q, placeholder: "Nombre del contrato" }}
         selects={[

@@ -40,7 +40,7 @@ export async function cargarEventos(
     esEmpleado
       ? supabase
           .from("actividades")
-          .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, actividad_personal(perfil_id, perfiles(nombre))")
+          .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, cliente_id, actividad_personal(perfil_id, perfiles(nombre)), actividad_sedes(sede_id, sedes(nombre))")
           .gte("fecha", desde)
           .lte("fecha", hasta)
           .limit(2000)
@@ -80,18 +80,21 @@ export async function cargarEventos(
       servicioId: v.servicio_id,
       clienteId: solicitud?.cliente_id ?? null,
       notas: null,
+      sedeIds: [],
     });
   }
 
   for (const a of (actividades.data ?? []) as any[]) {
     const personal = (a.actividad_personal ?? []) as any[];
+    const sedes = ((a.actividad_sedes ?? []) as any[]).map((s) => ({ id: s.sede_id as number, nombre: (s.sedes?.nombre ?? "—") as string }));
+    const resumen = sedes.length > 2 ? `${sedes.slice(0, 2).map((s) => s.nombre).join(", ")} +${sedes.length - 2} más` : sedes.map((s) => s.nombre).join(", ");
     eventos.push({
       clave: `a${a.id}`,
       origen: "actividad",
       id: a.id,
       tipo: a.tipo as TipoEvento,
       titulo: a.titulo,
-      subtitulo: null,
+      subtitulo: a.tipo === "checklist" ? resumen || null : null,
       fecha: a.fecha,
       horaInicio: a.hora_inicio,
       horaFin: a.hora_fin,
@@ -101,8 +104,9 @@ export async function cargarEventos(
       personal: personal.map((p) => p.perfiles?.nombre).filter(Boolean),
       mio: personal.some((p) => p.perfil_id === perfilId),
       servicioId: null,
-      clienteId: null,
+      clienteId: a.cliente_id ?? null,
       notas: a.notas,
+      sedeIds: sedes.map((s) => s.id),
     });
   }
 

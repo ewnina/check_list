@@ -21,6 +21,9 @@ export type ValoresForm = {
   contratoId: number | null;
   /** Sede (solo para contratos de todas las sedes). */
   sedeId: number | null;
+  /** Solo para «Check list»: cliente y sedes que se van a inspeccionar. */
+  clienteId: number | null;
+  sedeIds: number[];
   titulo: string;
   fecha: string;
   turnoPred: Predefinido;
@@ -41,7 +44,8 @@ export type ValoresForm = {
 /** Lo común entre FormData y URLSearchParams. */
 export type Fuente = { get(nombre: string): unknown; getAll(nombre: string): unknown[] };
 
-const TIPOS: TipoEvento[] = ["visita", "reunion", "capacitacion", "mantenimiento", "otro"];
+const TIPOS: TipoEvento[] = ["visita", "reunion", "capacitacion", "mantenimiento", "checklist", "otro"];
+export const MAX_SEDES_CHECKLIST = 300;
 const EQUIPOS: Equipo[] = ["completo", "a", "b"];
 const ESTADOS: EstadoAgenda[] = ["programada", "realizada", "reprogramada", "cancelada"];
 const REPETICIONES: TipoRepeticion[] = ["", "semanal", "mensual_posicion", "mensual_dia", "ultimo_dia_mes"];
@@ -58,6 +62,7 @@ export function leerValores(f: Fuente): ValoresForm {
   const servicio = Number(texto(f, "servicio_id"));
   const contrato = Number(texto(f, "contrato_id"));
   const sede = Number(texto(f, "sede_id"));
+  const cliente = Number(texto(f, "cliente_id"));
   const cada = Number(texto(f, "cada"));
   const diaMes = Number(texto(f, "dia_mes"));
   return {
@@ -65,6 +70,8 @@ export function leerValores(f: Fuente): ValoresForm {
     servicioId: Number.isInteger(servicio) && servicio > 0 ? servicio : null,
     contratoId: Number.isInteger(contrato) && contrato > 0 ? contrato : null,
     sedeId: Number.isInteger(sede) && sede > 0 ? sede : null,
+    clienteId: Number.isInteger(cliente) && cliente > 0 ? cliente : null,
+    sedeIds: [...new Set(f.getAll("sedes").map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, MAX_SEDES_CHECKLIST),
     titulo: texto(f, "titulo").slice(0, 120),
     fecha: texto(f, "fecha"),
     turnoPred: enumDe(texto(f, "turno_pred"), Object.keys(PREDEFINIDOS) as Predefinido[], "general"),
@@ -91,7 +98,7 @@ export function paramsDe(f: Fuente & { keys?: () => Iterable<string> }, nombres:
 }
 
 export const CAMPOS_FORM = [
-  "tipo", "servicio_id", "contrato_id", "sede_id", "titulo", "fecha", "turno_pred", "hora_inicio", "hora_fin", "equipo", "estado",
+  "tipo", "servicio_id", "contrato_id", "sede_id", "cliente_id", "sedes", "titulo", "fecha", "turno_pred", "hora_inicio", "hora_fin", "equipo", "estado",
   "notas", "personal", "repetir", "cada", "dias", "posiciones", "dia_mes", "hasta", "alcance",
 ];
 
@@ -99,7 +106,10 @@ export const CAMPOS_FORM = [
 export function validarValores(v: ValoresForm, opciones: { exigirFecha?: boolean } = {}): string | null {
   if (v.tipo === "visita" && !v.servicioId && !v.contratoId) return "Elige el servicio o el contrato de la visita.";
   if (v.tipo === "visita" && v.servicioId && v.contratoId) return "Elige solo un servicio o un contrato, no ambos.";
-  if (v.tipo !== "visita" && !v.titulo) return "Escribe un título para la actividad.";
+  if (v.tipo === "checklist") {
+    if (!v.clienteId) return "Elige el cliente del check list.";
+    if (!v.sedeIds.length) return "Elige al menos una sede del check list.";
+  } else if (v.tipo !== "visita" && !v.titulo) return "Escribe un título para la actividad.";
   if (opciones.exigirFecha !== false && !esFechaValida(v.fecha)) return "Elige una fecha válida.";
   if (v.horaInicio && !HORA.test(v.horaInicio)) return "La hora de inicio no es válida.";
   if (v.horaFin && !HORA.test(v.horaFin)) return "La hora de fin no es válida.";

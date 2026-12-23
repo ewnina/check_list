@@ -17,6 +17,8 @@ import {
   planificarVisitas,
   reglaGuardada,
   resolverServiciosContrato,
+  tituloChecklist,
+  validarSedesCliente,
   volverAlFormulario,
   type Programacion,
 } from "@/lib/agenda/servidor";
@@ -45,6 +47,17 @@ function origenDe(formData: FormData): "visita" | "actividad" {
 async function servicioProgramable(supabase: Supabase, id: number) {
   const { data } = await supabase.from("servicios").select("id, estado").eq("id", id).maybeSingle();
   return !!data && ["programado", "en_curso"].includes(data.estado);
+}
+
+async function reemplazarSedes(supabase: Supabase, actividadIds: number[], sedeIds: number[]) {
+  if (!actividadIds.length) return;
+  const { error } = await supabase.from("actividad_sedes").delete().in("actividad_id", actividadIds);
+  if (error) fallo("agenda/sedes/borrar", error);
+  const filas = actividadIds.flatMap((actividad_id) => sedeIds.map((sede_id) => ({ actividad_id, sede_id })));
+  if (filas.length) {
+    const { error: e2 } = await supabase.from("actividad_sedes").insert(filas);
+    if (e2) fallo("agenda/sedes/insertar", e2);
+  }
 }
 
 async function reemplazarPersonal(supabase: Supabase, actividadIds: number[], perfiles: string[]) {
@@ -89,6 +102,13 @@ export async function crearAgenda(formData: FormData) {
     volver("Alguna de las personas elegidas no es válida.");
   }
 
+  let titulo = v.titulo;
+  if (v.tipo === "checklist") {
+    const sedes = await validarSedesCliente(supabase, v.clienteId as number, v.sedeIds);
+    if ("error" in sedes) volver(sedes.error);
+    titulo = tituloChecklist(sedes.cliente);
+  }
+
   let limite = horizonte(v.fecha, v.hasta);
   if (contrato?.vigente_hasta && contrato.vigente_hasta < limite) limite = contrato.vigente_hasta;
   let regla: ReglaRecurrencia | null = null;
@@ -110,7 +130,7 @@ export async function crearAgenda(formData: FormData) {
     equipo: v.equipo,
     esReunion: v.tipo === "reunion",
     estado: regla ? "programada" : v.estado,
-    etiqueta: v.titulo || "esta visita",
+    etiqueta: titulo || "esta visita",
   }));
   const choque = detectarConflicto(nuevos, existentes);
   if (!choque.ok) volver(choque.mensaje);
@@ -181,8 +201,9 @@ export async function crearAgenda(formData: FormData) {
       .from("actividades")
       .insert(
         fechas.map((fecha) => ({
-          titulo: v.titulo,
+          titulo,
           tipo: v.tipo,
+          cliente_id: v.tipo === "checklist" ? v.clienteId : null,
           fecha,
           hora_inicio: horas.inicio,
           hora_fin: horas.fin,
@@ -208,6 +229,15 @@ export async function crearAgenda(formData: FormData) {
       if (e2) {
         await supabase.from("actividades").delete().in("id", ids);
         fallo("crearAgenda/personal", e2);
+      }
+    }
+    if (v.tipo === "checklist" && ids.length) {
+      const { error: e3 } = await supabase
+        .from("actividad_sedes")
+        .insert(ids.flatMap((actividad_id) => v.sedeIds.map((sede_id) => ({ actividad_id, sede_id }))));
+      if (e3) {
+        await supabase.from("actividades").delete().in("id", ids);
+        fallo("crearAgenda/sedes", e3);
       }
     }
   }
@@ -363,12 +393,20 @@ async function editarActividad(
   const horas = horasDe(v);
   const esReunion = v.tipo === "reunion";
 
-  const campos = { titulo: v.titulo, tipo: v.tipo, hora_inicio: horas.inicio, hora_fin: horas.fin, equipo: v.equipo, notas: v.notas || null };
+  let titulo = v.titulo;
+  if (v.tipo === "checklist") {
+    const sedes = await validarSedesCliente(supabase, v.clienteId as number, v.sedeIds);
+    if ("error" in sedes) volver(sedes.error);
+    titulo = tituloChecklist(sedes.cliente);
+  }
+  const sedesDelEvento = v.tipo === "checklist" ? v.sedeIds : [];
+
+  const campos = { titulo, tipo: v.tipo, cliente_id: v.tipo === "checklist" ? v.clienteId : null, hora_inicio: horas.inicio, hora_fin: horas.fin, equipo: v.equipo, notas: v.notas || null };
 
   if (alcance === "solo" || !act.serie_id) {
     const existentes = await cargarExistentes(supabase, v.fecha, v.fecha, new Set([`a${id}`]));
     const choque = detectarConflicto(
-      [{ id: `a${id}`, fecha: v.fecha, horaInicio: horas.inicio, horaFin: horas.fin, equipo: v.equipo, esReunion, estado: v.estado, etiqueta: v.titulo }],
+      [{ id: `a${id}`, fecha: v.fecha, horaInicio: horas.inicio, horaFin: horas.fin, equipo: v.equipo, esReunion, estado: v.estado, etiqueta: titulo }],
       existentes,
     );
     if (!choque.ok) volver(choque.mensaje);
@@ -380,6 +418,7 @@ async function editarActividad(
       fallo("editarActividad", error);
     }
     await reemplazarPersonal(supabase, [id], v.personal);
+    await reemplazarSedes(supabase, [id], sedesDelEvento);
     irAlMes(v.fecha, advertenciasDe([v.fecha], horas.fin));
   }
 
@@ -402,7 +441,7 @@ async function editarActividad(
     if (ids.length) {
       const existentes = await cargarExistentes(supabase, afectadas[0].fecha, afectadas[afectadas.length - 1].fecha, claves);
       const choque = detectarConflicto(
-        afectadas.map((x) => ({ id: `a${x.id}`, fecha: x.fecha, horaInicio: horas.inicio, horaFin: horas.fin, equipo: v.equipo, esReunion, estado: "programada" as const, etiqueta: v.titulo })),
+        afectadas.map((x) => ({ id: `a${x.id}`, fecha: x.fecha, horaInicio: horas.inicio, horaFin: horas.fin, equipo: v.equipo, esReunion, estado: "programada" as const, etiqueta: titulo })),
         existentes,
       );
       if (!choque.ok) volver(choque.mensaje);
@@ -413,6 +452,7 @@ async function editarActividad(
         fallo("editarActividad/serie", error);
       }
       await reemplazarPersonal(supabase, ids, v.personal);
+      await reemplazarSedes(supabase, ids, sedesDelEvento);
     }
   } else {
     const ultima = filas.map((x) => x.fecha as string).sort().pop() ?? sumarDias(hoy, 365);
@@ -422,7 +462,7 @@ async function editarActividad(
 
     const existentes = await cargarExistentes(supabase, fechas[0], fechas[fechas.length - 1], claves);
     const choque = detectarConflicto(
-      fechas.map((fecha, i) => ({ id: `n${i}`, fecha, horaInicio: horas.inicio, horaFin: horas.fin, equipo: v.equipo, esReunion, estado: "programada" as const, etiqueta: v.titulo })),
+      fechas.map((fecha, i) => ({ id: `n${i}`, fecha, horaInicio: horas.inicio, horaFin: horas.fin, equipo: v.equipo, esReunion, estado: "programada" as const, etiqueta: titulo })),
       existentes,
     );
     if (!choque.ok) volver(choque.mensaje);
@@ -441,6 +481,7 @@ async function editarActividad(
       fallo("editarActividad/insertar", error);
     }
     await reemplazarPersonal(supabase, (nuevas ?? []).map((x) => x.id), v.personal);
+    await reemplazarSedes(supabase, (nuevas ?? []).map((x) => x.id), sedesDelEvento);
     await supabase.from("actividades").update({ regla_recurrencia: r.regla }).eq("serie_id", act.serie_id);
   }
 

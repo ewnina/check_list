@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireRol } from "@/lib/auth";
 import { uno, type Params } from "@/lib/listas";
+import { cargarOpcionesSedes } from "@/lib/checklist-datos";
 import { leerValores, valoresDeRegla, type ValoresForm } from "@/lib/agenda/formulario";
 import { reglaGuardada } from "@/lib/agenda/servidor";
 import { FormularioAgenda } from "@/components/agenda/formulario-agenda";
@@ -55,6 +56,8 @@ async function Contenido({
           servicioId: vis.servicio_id,
           contratoId: null,
           sedeId: null,
+          clienteId: null,
+          sedeIds: [],
           titulo: "",
           fecha: vis.fecha,
           turnoPred: "personalizado",
@@ -72,7 +75,7 @@ async function Contenido({
   } else {
     const { data: act } = await supabase
       .from("actividades")
-      .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, serie_id, regla_recurrencia, actividad_personal(perfil_id)")
+      .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, serie_id, regla_recurrencia, cliente_id, actividad_personal(perfil_id), actividad_sedes(sede_id)")
       .eq("id", id)
       .maybeSingle();
     if (!act) notFound();
@@ -85,6 +88,8 @@ async function Contenido({
           servicioId: null,
           contratoId: null,
           sedeId: null,
+          clienteId: act.cliente_id ?? null,
+          sedeIds: ((act.actividad_sedes ?? []) as any[]).map((s) => s.sede_id as number),
           titulo: act.titulo,
           fecha: act.fecha,
           turnoPred: "personalizado",
@@ -100,7 +105,10 @@ async function Contenido({
     if (valores.tipo === "visita") valores.tipo = "otro";
   }
 
-  const { data: perfiles } = await supabase.from("perfiles").select("id, nombre, rol").neq("rol", "cliente").order("nombre");
+  const [{ data: perfiles }, sedesCatalogo] = await Promise.all([
+    supabase.from("perfiles").select("id, nombre, rol").neq("rol", "cliente").order("nombre"),
+    cargarOpcionesSedes(supabase),
+  ]);
 
   const [a, m] = fechaVolver.split("-");
   const volver = `/agenda?y=${Number(a)}&m=${Number(m)}&d=${fechaVolver}`;
@@ -120,6 +128,7 @@ async function Contenido({
         servicios={[]}
         contratos={[]}
         sedesContrato={[]}
+        sedesCatalogo={sedesCatalogo}
         perfiles={(perfiles ?? []) as any[]}
         cancelarHref={volver}
         edicion={{ origen: tipo, id, repetida, servicioTexto }}

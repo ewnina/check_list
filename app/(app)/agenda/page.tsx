@@ -67,7 +67,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const hrefDia = (fecha: string) => hrefAgenda({ ...base, y: anio, m: mes, d: fecha });
   const titulo = esEmpleado ? "Agenda" : "Mi calendario";
 
-  const tiposLeyenda: TipoEvento[] = esEmpleado ? ["visita", "reunion", "capacitacion", "mantenimiento", "otro"] : ["visita"];
+  const tiposLeyenda: TipoEvento[] = esEmpleado ? ["visita", "reunion", "capacitacion", "mantenimiento", "checklist", "otro"] : ["visita"];
 
   const error = uno(sp.error);
   const aviso = uno(sp.aviso);

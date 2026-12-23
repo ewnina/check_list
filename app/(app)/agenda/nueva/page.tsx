@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requireRol } from "@/lib/auth";
 import { uno, type Params } from "@/lib/listas";
 import { advertenciasDe } from "@/lib/agenda/advertencias";
+import { cargarOpcionesSedes } from "@/lib/checklist-datos";
 import { esFechaValida } from "@/lib/agenda/fechas";
 import { horasDe, horizonte, leerValores, reglaDe } from "@/lib/agenda/formulario";
 import { describirRegla, generarOcurrencias } from "@/lib/agenda/recurrencia";
@@ -40,7 +41,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   }
 
   const hoy = hoyISO();
-  const [{ data: servicios }, { data: perfiles }, { data: contratosBd }] = await Promise.all([
+  const [{ data: servicios }, { data: perfiles }, { data: contratosBd }, sedesCatalogo] = await Promise.all([
     supabase
       .from("servicios")
       .select("id, sedes(nombre), clientes(nombre)")
@@ -54,6 +55,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       .eq("activo", true)
       .or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`)
       .order("nombre"),
+    cargarOpcionesSedes(supabase),
   ]);
 
   const contratos = ((contratosBd ?? []) as any[]).map((c) => ({
@@ -75,7 +77,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
     <>
       <ContentHeader
         titulo="Nueva entrada de agenda"
-        subtitulo="Visita de servicio o actividad interna, con repetición opcional."
+        subtitulo="Visita de servicio, check list o actividad interna, con repetición opcional."
         migas={[{ texto: "Agenda", href: "/agenda" }, { texto: "Nueva" }]}
       />
       <AvisoError mensaje={uno(sp.error) || errorVista} />
@@ -85,6 +87,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         servicios={opciones}
         contratos={contratos}
         sedesContrato={sedesContrato}
+        sedesCatalogo={sedesCatalogo}
         perfiles={(perfiles ?? []) as any[]}
         vista={vista}
         cancelarHref="/agenda"

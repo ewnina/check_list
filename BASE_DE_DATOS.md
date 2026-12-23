@@ -605,3 +605,15 @@ Reporte de los check list finalizados de un cliente, varias sedes y un rango de 
 - `receptores_historicos()`: nombres distintos de `inspecciones.nombre_recibio`, `servicios.receptor_nombre` y `hallazgos.receptor_nombre` (hasta 500) para sugerir «Personal receptor».
 - RLS: empleados todo; los clientes no tienen acceso.
 - Detalle: `Supervisor técnico` = `inspecciones.nombre_realizo`; `Personal receptor` = `inspecciones.nombre_recibio`; `Evidencia` = fotos del ítem. Tope de 500 check list por reporte; el PDF incluye hasta 300 filas y 120 fotos (3 por fila).
+
+## Check list en la agenda (`migracion_agenda_checklist.sql`)
+
+Un check list programado es una **actividad** de la agenda con `tipo = 'checklist'` (hereda fecha, horario, equipo, estado, personal y repetición). Cita con acceso directo: no crea documentos; el botón «Iniciar check list» del panel del día abre `/checklist/nuevo?sedes=...` con las sedes cargadas.
+
+| Cambio | Detalle |
+|---|---|
+| `actividades.tipo` | Se agrega `'checklist'` al check |
+| `actividades.cliente_id` | Cliente del evento (solo check list); `titulo` se guarda como «Check list · Cliente» |
+| `actividad_sedes` | `actividad_id`, `sede_id` (PK compuesta); el trigger `validar_sede_actividad` exige que la sede sea del cliente del evento |
+
+RLS de `actividad_sedes`: empleados leen; solo `es_gestor()` (admin y supervisor) escribe. El cliente no ve actividades. Las reglas de conflicto de la agenda se aplican igual que a las demás entradas operativas.

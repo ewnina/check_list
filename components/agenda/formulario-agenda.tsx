@@ -5,11 +5,13 @@ import { diaSemana } from "@/lib/agenda/fechas";
 import { PREDEFINIDOS, type ValoresForm } from "@/lib/agenda/formulario";
 import { crearAgenda, editarAgenda } from "@/app/(app)/agenda/acciones";
 import { Card } from "@/components/layout/card";
+import type { OpcionSede } from "@/lib/checklist-datos";
 import { SelectorPersonal } from "./selector-personal";
+import { SelectorSedesCliente } from "./selector-sedes-cliente";
 import { SelectorRegla } from "./selector-regla";
 
 const campo = "w-full rounded border bg-card px-3 py-2";
-const TIPOS_ACTIVIDAD = ["reunion", "capacitacion", "mantenimiento", "otro"] as const;
+const TIPOS_ACTIVIDAD = ["reunion", "capacitacion", "mantenimiento", "checklist", "otro"] as const;
 
 export type VistaPrevia = { descripcion: string; fechas: string[]; total: number; avisos: string[] };
 
@@ -21,6 +23,8 @@ type Props = {
   contratos: { id: number; texto: string }[];
   /** Sedes de los clientes con contrato (para contratos de todas las sedes). */
   sedesContrato: { id: number; texto: string }[];
+  /** Todas las sedes con su cliente, para programar un check list. */
+  sedesCatalogo: OpcionSede[];
   perfiles: { id: string; nombre: string; rol: string }[];
   vista?: VistaPrevia | null;
   cancelarHref: string;
@@ -50,7 +54,7 @@ function SelectHora({ nombre, etiqueta, valor }: { nombre: string; etiqueta: str
   );
 }
 
-export function FormularioAgenda({ modo, valores: v, servicios, contratos, sedesContrato, perfiles, vista, cancelarHref, edicion }: Props) {
+export function FormularioAgenda({ modo, valores: v, servicios, contratos, sedesContrato, sedesCatalogo, perfiles, vista, cancelarHref, edicion }: Props) {
   const editar = modo === "editar";
   const esVisita = v.tipo === "visita";
   const boton = "cursor-pointer rounded px-4 py-2 text-sm";
@@ -121,8 +125,10 @@ export function FormularioAgenda({ modo, valores: v, servicios, contratos, sedes
                 </>
               )}
 
+              <SelectorSedesCliente sedes={sedesCatalogo} clienteInicial={v.clienteId} sedesIniciales={v.sedeIds} />
+
               <label className="flex flex-col gap-1 sm:col-span-2">
-                Título (para reuniones, capacitaciones, mantenimiento y otros)
+                Título (para reuniones, capacitaciones, mantenimiento y otros; en un check list se arma solo)
                 <input name="titulo" maxLength={120} defaultValue={v.titulo} className={campo} />
               </label>
             </>

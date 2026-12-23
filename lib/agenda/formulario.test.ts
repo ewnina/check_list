@@ -43,6 +43,14 @@ describe("validarValores", () => {
     expect(validarValores(valores({ ...base, repetir: "semanal", hasta: "2026-01-01" }))).toMatch(/hasta/);
   });
 
+  it("un check list exige cliente y sedes, no título", () => {
+    const cl = { tipo: "checklist", fecha: "2027-01-12" };
+    expect(validarValores(valores(cl))).toMatch(/cliente/);
+    expect(validarValores(valores({ ...cl, cliente_id: "3" }))).toMatch(/sede/);
+    expect(validarValores(valores({ ...cl, cliente_id: "3", sedes: ["5", "6", "5", "x"] }))).toBeNull();
+    expect(valores({ ...cl, cliente_id: "3", sedes: ["5", "6", "5", "x"] }).sedeIds).toEqual([5, 6]);
+  });
+
   it("exige días en la repetición semanal", () => {
     expect(validarValores(valores({ ...base, repetir: "semanal" }))).toMatch(/día/);
     expect(validarValores(valores({ ...base, repetir: "semanal", dias: ["4", "5", "6"] }))).toBeNull();

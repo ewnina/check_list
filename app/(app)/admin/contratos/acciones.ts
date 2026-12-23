@@ -89,3 +89,26 @@ export async function abrirServicioMes(formData: FormData) {
   revalidatePath("/servicios");
   redirect(`/servicios/${data}`);
 }
+
+/** Elimina un contrato. Solo admin; si ya tiene solicitudes, servicios, facturas o programaciones, no se puede (se desactiva). */
+export async function eliminarContrato(formData: FormData) {
+  const { supabase } = await requireRol("admin");
+  const id = idDe(formData, "contrato_id");
+
+  const { data: existe } = await supabase.from("contratos").select("id").eq("id", id).maybeSingle();
+  if (!existe) rechazar("/admin/contratos", "El contrato no existe.");
+
+  const { error } = await supabase.from("contratos").delete().eq("id", id);
+  if (error) {
+    if (error.code === "23503") {
+      rechazar(
+        `/admin/contratos/${id}`,
+        "No se puede eliminar: el contrato ya tiene solicitudes, servicios, facturas o programaciones. Desmarca «Activo» para dejar de usarlo.",
+      );
+    }
+    fallo("eliminarContrato", error);
+  }
+
+  revalidatePath("/admin/contratos");
+  redirect("/admin/contratos");
+}

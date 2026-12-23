@@ -53,6 +53,14 @@ async function Catalogo() {
             key={t.id}
             titulo={`${t.nombre} · ${items.length} ${items.length === 1 ? "ítem" : "ítems"}`}
             acciones={
+              <div className="flex items-center gap-2">
+                {(enUso || items.length > 0) && (
+                  <span className="text-xs text-muted-foreground">
+                    {items.length > 0
+                      ? "Borra primero sus ítems"
+                      : `Tiene ${t.areas.length} ${t.areas.length === 1 ? "área registrada" : "áreas registradas"} en las sedes (Clientes y sedes)`}
+                  </span>
+                )}
               <form action={eliminarTipoArea} title={enUso ? "Tiene áreas registradas" : "Eliminar tipo"}>
                 <input type="hidden" name="tipo_area_id" value={t.id} />
                 <button
@@ -63,6 +71,7 @@ async function Catalogo() {
                   <Trash2 className="h-4 w-4" />
                 </button>
               </form>
+              </div>
             }
           >
             <div className="flex flex-col gap-4 text-sm">
