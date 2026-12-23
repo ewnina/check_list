@@ -17,7 +17,7 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes!sede_id(nombre, clientes(nombre)), inspeccion_sedes(orden, sedes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes!sede_id(nombre, clientes(nombre)), inspeccion_sedes(orden, sedes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, recomendaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -52,7 +52,7 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
       ordenados.map(async (it) => {
         const rutas = [...it.inspeccion_item_fotos].sort((f: any, g: any) => f.id - g.id).map((f: any) => f.storage_path as string);
         const fotos = (await Promise.all(rutas.map(descargar))).filter((b) => b !== null);
-        return { item: it.item, resultado: it.resultado, observaciones: it.observaciones, fotos };
+        return { item: it.item, resultado: it.resultado, observaciones: it.observaciones, recomendaciones: it.recomendaciones, fotos };
       }),
     );
   }

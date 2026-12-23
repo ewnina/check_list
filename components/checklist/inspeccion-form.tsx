@@ -139,7 +139,7 @@ export function InspeccionForm({
 
   function cambiarNoAplica(area: number, valor: boolean) {
     const a = datos.areas[area];
-    const conDatos = a.items.some((i) => i.resultado || i.observaciones.trim() || i.fotos.length);
+    const conDatos = a.items.some((i) => i.resultado || i.observaciones.trim() || i.recomendaciones.trim() || i.fotos.length);
     if (valor && conDatos && !window.confirm(`Se borrarán las respuestas de «${a.area_nombre}». ¿Continuar?`)) return;
     setDatos((d) => ({
       ...d,
@@ -149,7 +149,7 @@ export function InspeccionForm({
           : {
               ...x,
               no_aplica: valor,
-              items: valor ? x.items.map((it) => ({ ...it, resultado: null, observaciones: "", fotos: [] })) : x.items,
+              items: valor ? x.items.map((it) => ({ ...it, resultado: null, observaciones: "", recomendaciones: "", fotos: [] })) : x.items,
             },
       ),
     }));

@@ -115,7 +115,7 @@ async function Detalle({
         supabase.from("inspecciones").select("id, numero, estado").eq("id", inspeccionId).maybeSingle(),
         supabase
           .from("inspeccion_areas")
-          .select("id, area_id, area_nombre, no_aplica, orden, inspeccion_items(id, item, resultado, observaciones, orden)")
+          .select("id, area_id, area_nombre, no_aplica, orden, inspeccion_items(id, item, resultado, observaciones, recomendaciones, orden)")
           .eq("inspeccion_id", inspeccionId)
           .order("orden"),
       ])
@@ -259,6 +259,7 @@ async function Detalle({
                       {p.seccion} · {p.item}
                     </p>
                     {p.observaciones && <p className="text-muted-foreground">{p.observaciones}</p>}
+                    {p.recomendaciones && <p className="text-muted-foreground">Recomendación: {p.recomendaciones}</p>}
                   </div>
                   {registrado ? (
                     <span className="text-xs text-success">Ya registrado como hallazgo.</span>

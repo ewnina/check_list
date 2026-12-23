@@ -18,9 +18,10 @@ const e = StyleSheet.create({
   noAplica: { fontSize: 8, fontFamily: "Helvetica-Bold" },
   fila: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: BORDE, minHeight: 18 },
   filaCab: { backgroundColor: "#f4f6f9", fontFamily: "Helvetica-Bold" },
-  cItem: { width: "34%", padding: 4 },
+  cItem: { width: "28%", padding: 4 },
   cMarca: { width: "8%", padding: 4, textAlign: "center" },
-  cObs: { width: "50%", padding: 4 },
+  cObs: { width: "28%", padding: 4 },
+  cRec: { width: "28%", padding: 4 },
   area: { marginBottom: 10 },
   fotos: { flexDirection: "row", flexWrap: "wrap", gap: 4, padding: 4, borderBottomWidth: 1, borderBottomColor: BORDE },
   foto: { width: 84, height: 63, objectFit: "cover" },
@@ -40,7 +41,7 @@ export type DatosInspeccionPDF = {
   areas: {
     nombre: string;
     noAplica: boolean;
-    items: { item: string; resultado: "ok" | "no" | null; observaciones: string | null; fotos: Buffer[] }[];
+    items: { item: string; resultado: "ok" | "no" | null; observaciones: string | null; recomendaciones: string | null; fotos: Buffer[] }[];
   }[];
   realizo: { nombre: string; fecha: string; firma: Buffer | null };
   recibio: { nombre: string; fecha: string; firma: Buffer | null };
@@ -103,6 +104,7 @@ export function InspeccionPDF({ datos, logo }: { datos: DatosInspeccionPDF; logo
                   <Text style={e.cMarca}>Ok</Text>
                   <Text style={e.cMarca}>No</Text>
                   <Text style={e.cObs}>Observaciones</Text>
+                  <Text style={e.cRec}>Recomendaciones</Text>
                 </View>
                 {a.items.map((i) => (
                   <View key={i.item} wrap={false}>
@@ -111,6 +113,7 @@ export function InspeccionPDF({ datos, logo }: { datos: DatosInspeccionPDF; logo
                       <Text style={[e.cMarca, { fontFamily: "Helvetica-Bold", color: "#28a745" }]}>{i.resultado === "ok" ? "X" : ""}</Text>
                       <Text style={[e.cMarca, { fontFamily: "Helvetica-Bold", color: "#dc3545" }]}>{i.resultado === "no" ? "X" : ""}</Text>
                       <Text style={e.cObs}>{i.observaciones ?? ""}</Text>
+                      <Text style={e.cRec}>{i.recomendaciones ?? ""}</Text>
                     </View>
                     {i.fotos.length > 0 && (
                       <View style={e.fotos}>

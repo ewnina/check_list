@@ -84,6 +84,23 @@ export function ItemRow({
           )}
         />
       </label>
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <span>
+          Recomendaciones {requiereObs && <span className="font-semibold text-danger">(obligatoria)</span>}
+        </span>
+        <textarea
+          value={item.recomendaciones}
+          onChange={(e) => onCambio({ recomendaciones: e.target.value })}
+          disabled={deshabilitado}
+          rows={2}
+          maxLength={1000}
+          aria-invalid={!!error}
+          className={cn(
+            "w-full rounded border bg-card px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:bg-muted",
+            error && "border-danger",
+          )}
+        />
+      </label>
       {error && <p className="text-xs text-danger">{error}</p>}
 
       {errorFoto && <p role="alert" className="text-xs text-danger">{errorFoto}</p>}

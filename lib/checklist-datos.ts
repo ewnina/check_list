@@ -35,7 +35,7 @@ export async function cargarCatalogo(supabase: Supabase) {
     no_aplica: false,
     items: [...(t.checklist_items ?? [])]
       .sort((a: any, b: any) => (a.orden ?? 0) - (b.orden ?? 0) || a.id - b.id)
-      .map((i: any) => ({ item_id: i.id, item: i.descripcion, resultado: null, observaciones: "", fotos: [] })),
+      .map((i: any) => ({ item_id: i.id, item: i.descripcion, resultado: null, observaciones: "", recomendaciones: "", fotos: [] })),
   }));
 
   return {

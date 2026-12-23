@@ -9,6 +9,7 @@ export type ItemForm = {
   item: string;
   resultado: Resultado | null;
   observaciones: string;
+  recomendaciones: string;
   /** Rutas de las fotos en el bucket `evidencias`. */
   fotos: string[];
 };
@@ -44,6 +45,7 @@ const itemSchema = z.object({
   item: z.string().min(1).max(200),
   resultado: z.enum(["ok", "no"]).nullable(),
   observaciones: z.string().max(1000),
+  recomendaciones: z.string().max(1000),
   fotos: z.array(z.string().regex(RUTA_FOTO)).max(MAX_FOTOS_ITEM),
 });
 
@@ -94,6 +96,8 @@ export function validarInspeccion(datos: unknown, finalizar: boolean) {
         if (!it.resultado) errores.push({ area: i, campo: `item-${j}`, mensaje: `${it.item}: marca Ok o No` });
         else if (it.resultado === "no" && !it.observaciones.trim())
           errores.push({ area: i, campo: `item-${j}`, mensaje: `${it.item}: la observación es obligatoria cuando se marca No` });
+        else if (it.resultado === "no" && !it.recomendaciones.trim())
+          errores.push({ area: i, campo: `item-${j}`, mensaje: `${it.item}: la recomendación es obligatoria cuando se marca No` });
       });
     });
     if (!d.areas.some((a) => !a.no_aplica)) {
@@ -170,6 +174,7 @@ export function payloadInspeccion(d: DatosInspeccion) {
         item: i.item,
         resultado: a.no_aplica ? null : i.resultado,
         observaciones: a.no_aplica ? "" : i.observaciones,
+        recomendaciones: a.no_aplica ? "" : i.recomendaciones,
         fotos: a.no_aplica ? [] : i.fotos,
       })),
     })),

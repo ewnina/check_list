@@ -11,11 +11,11 @@ function base(): DatosInspeccion {
     team_leader_id: LIDER,
     areas: [
       { tipo_area_id: 1, area_id: null, area_nombre: "Cocina", no_aplica: false, items: [
-        { item_id: 1, item: "Superficies limpias", resultado: "ok", observaciones: "", fotos: [] },
-        { item_id: 2, item: "Drenajes limpios", resultado: "ok", observaciones: "", fotos: [] },
+        { item_id: 1, item: "Superficies limpias", resultado: "ok", observaciones: "", recomendaciones: "", fotos: [] },
+        { item_id: 2, item: "Drenajes limpios", resultado: "ok", observaciones: "", recomendaciones: "", fotos: [] },
       ] },
       { tipo_area_id: 2, area_id: null, area_nombre: "Comedor", no_aplica: true, items: [
-        { item_id: 3, item: "Mesas limpias", resultado: null, observaciones: "", fotos: [] },
+        { item_id: 3, item: "Mesas limpias", resultado: null, observaciones: "", recomendaciones: "", fotos: [] },
       ] },
     ],
     realizo: { nombre: "Ana", ruta: RUTA, at: null },

@@ -359,7 +359,7 @@ export async function registrarHallazgoDesdeInspeccion(formData: FormData) {
 
   const { data: punto } = await supabase
     .from("inspeccion_items")
-    .select("id, item, resultado, observaciones, inspeccion_areas(inspeccion_id, area_id, no_aplica)")
+    .select("id, item, resultado, observaciones, recomendaciones, inspeccion_areas(inspeccion_id, area_id, no_aplica)")
     .eq("id", itemId)
     .single();
   const seccion: any = punto?.inspeccion_areas;
@@ -378,6 +378,7 @@ export async function registrarHallazgoDesdeInspeccion(formData: FormData) {
     visita_id: visitaId,
     area_id: areaId,
     hallazgo: punto.observaciones ? `${punto.item}: ${punto.observaciones}` : punto.item,
+    recomendacion: punto.recomendaciones || null,
     supervisor_id: user.id,
     receptor_nombre: texto(formData, "receptor_nombre"),
     inspeccion_item_id: itemId,
