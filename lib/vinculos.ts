@@ -11,7 +11,7 @@ const corto = (t: string | null | undefined, n: number) => ((t ?? "").length > n
 const CONFIG: Record<TipoVinculo, { columnas: string; etiqueta: (f: any) => string }> = {
   solicitudes: { columnas: "id, descripcion", etiqueta: (f) => `Solicitud #${f.id} · ${corto(f.descripcion, 40)}` },
   inspecciones: {
-    columnas: "id, numero, fecha_hora, sedes(nombre)",
+    columnas: "id, numero, fecha_hora, sedes!sede_id(nombre)",
     etiqueta: (f) => `${f.numero ?? `Inspección #${f.id}`} · ${f.sedes?.nombre ?? "Sin sede"} · ${fechaCorta(f.fecha_hora)}`,
   },
   cotizaciones: {

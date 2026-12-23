@@ -28,7 +28,7 @@ async function Formulario({ searchParams }: { searchParams: Promise<Params> }) {
       .limit(100),
     supabase
       .from("inspecciones")
-      .select("id, numero, cliente_id, sede_id, fecha_hora, clientes(nombre), sedes(nombre)")
+      .select("id, numero, cliente_id, sede_id, fecha_hora, clientes(nombre), sedes!sede_id(nombre)")
       .order("id", { ascending: false })
       .limit(100),
   ]);

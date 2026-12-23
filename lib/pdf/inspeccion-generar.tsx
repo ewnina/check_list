@@ -17,7 +17,7 @@ export async function obtenerPdfInspeccion(supabase: Supabase, id: number, { gua
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_sedes(orden, sedes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, pdf_path, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes!sede_id(nombre, clientes(nombre)), inspeccion_sedes(orden, sedes(nombre)), inspeccion_areas(area_nombre, no_aplica, orden, areas(nombre), inspeccion_items(item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", id)
     .maybeSingle();

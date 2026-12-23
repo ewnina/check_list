@@ -35,7 +35,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
       .limit(36),
     supabase
       .from("inspecciones")
-      .select("id, numero, estado, fecha_hora, sedes(nombre)")
+      .select("id, numero, estado, fecha_hora, sedes!sede_id(nombre)")
       .eq("cliente_id", c.cliente_id)
       .order("id", { ascending: false })
       .limit(20),

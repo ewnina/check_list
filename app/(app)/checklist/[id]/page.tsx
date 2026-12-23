@@ -28,7 +28,7 @@ async function Contenido({ params, searchParams }: { params: Promise<{ id: strin
   const { data: i } = await supabase
     .from("inspecciones")
     .select(
-      "id, numero, estado, fecha_hora, sede_id, cliente_id, solicitud_id, team_leader_id, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes(nombre, clientes(nombre)), inspeccion_sedes(sede_id, orden, sedes(nombre)), inspeccion_areas(id, tipo_area_id, area_id, areas(id, sede_id, tipo_area_id, nombre), area_nombre, no_aplica, orden, inspeccion_items(id, item_id, item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
+      "id, numero, estado, fecha_hora, sede_id, cliente_id, solicitud_id, team_leader_id, team_leader_nombre, nombre_realizo, firma_realizo_url, firma_realizo_at, nombre_recibio, firma_recibio_url, firma_recibio_at, sedes!sede_id(nombre, clientes(nombre)), inspeccion_sedes(sede_id, orden, sedes(nombre)), inspeccion_areas(id, tipo_area_id, area_id, areas(id, sede_id, tipo_area_id, nombre), area_nombre, no_aplica, orden, inspeccion_items(id, item_id, item, resultado, observaciones, orden, inspeccion_item_fotos(id, storage_path)))",
     )
     .eq("id", inspeccionId)
     .maybeSingle();

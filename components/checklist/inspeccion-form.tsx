@@ -55,7 +55,7 @@ export function InspeccionForm({
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [datos, setDatos] = useState<DatosInspeccion>(inicial);
-  const [abiertas, setAbiertas] = useState<boolean[]>(() => inicial.areas.map(() => !soloLectura));
+  const [abiertas, setAbiertas] = useState<boolean[]>(() => inicial.areas.map(() => inspeccionId !== null && !soloLectura));
   const [errores, setErrores] = useState<ErrorInspeccion[]>([]);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [vistas, setVistas] = useState<Vistas>(firmaUrls);

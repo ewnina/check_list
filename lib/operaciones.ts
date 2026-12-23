@@ -109,7 +109,7 @@ export function consultaOp(supabase: Supabase, seccion: SeccionOp, f: FiltrosOp,
   if (seccion === "inspecciones") {
     let q: any = supabase
       .from("inspecciones")
-      .select("id, numero, fecha_hora, estado, team_leader_nombre, solicitud_id, cliente_id, clientes(nombre), sedes(nombre)", opciones);
+      .select("id, numero, fecha_hora, estado, team_leader_nombre, solicitud_id, cliente_id, clientes(nombre), sedes!sede_id(nombre)", opciones);
     if (f.cliente) q = q.eq("cliente_id", f.cliente);
     q = filtroTipo(q, f, "cliente_id");
     if (f.desde) q = q.gte("fecha_hora", inicioDia(f.desde));

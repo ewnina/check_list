@@ -187,7 +187,7 @@ export function consultaInspecciones(supabase: Supabase, f: FiltrosOp, soloConte
     .select(
       soloConteo
         ? `id, cliente_id${f.contrato ? ", solicitudes!inner(contrato_id)" : ""}`
-        : `id, numero, fecha_hora, solicitud_id, cliente_id, team_leader_nombre, clientes(nombre), sedes(nombre)${f.contrato ? ", solicitudes!inner(contrato_id)" : ""}, inspeccion_areas(area_nombre, no_aplica, inspeccion_items(item, resultado, observaciones))`,
+        : `id, numero, fecha_hora, solicitud_id, cliente_id, team_leader_nombre, clientes(nombre), sedes!sede_id(nombre)${f.contrato ? ", solicitudes!inner(contrato_id)" : ""}, inspeccion_areas(area_nombre, no_aplica, inspeccion_items(item, resultado, observaciones))`,
       soloConteo ? { count: "exact", head: true } : { count: "exact" },
     )
     .eq("estado", "finalizada");
