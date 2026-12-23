@@ -40,7 +40,7 @@ export async function cargarEventos(
     esEmpleado
       ? supabase
           .from("actividades")
-          .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, cliente_id, actividad_personal(perfil_id, perfiles(nombre)), actividad_sedes(sede_id, sedes(nombre))")
+          .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, cliente_id, solicitud_id, actividad_personal(perfil_id, perfiles(nombre)), actividad_sedes(sede_id, sedes(nombre))")
           .gte("fecha", desde)
           .lte("fecha", hasta)
           .limit(2000)
@@ -81,6 +81,7 @@ export async function cargarEventos(
       clienteId: solicitud?.cliente_id ?? null,
       notas: null,
       sedeIds: [],
+      solicitudId: null,
     });
   }
 
@@ -94,7 +95,7 @@ export async function cargarEventos(
       id: a.id,
       tipo: a.tipo as TipoEvento,
       titulo: a.titulo,
-      subtitulo: a.tipo === "checklist" ? resumen || null : null,
+      subtitulo: a.tipo === "checklist" || a.tipo === "solicitud" ? resumen || null : null,
       fecha: a.fecha,
       horaInicio: a.hora_inicio,
       horaFin: a.hora_fin,
@@ -107,6 +108,7 @@ export async function cargarEventos(
       clienteId: a.cliente_id ?? null,
       notas: a.notas,
       sedeIds: sedes.map((s) => s.id),
+      solicitudId: a.solicitud_id ?? null,
     });
   }
 

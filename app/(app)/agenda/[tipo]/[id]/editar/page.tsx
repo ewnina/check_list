@@ -4,7 +4,7 @@ import { requireRol } from "@/lib/auth";
 import { uno, type Params } from "@/lib/listas";
 import { cargarOpcionesSedes } from "@/lib/checklist-datos";
 import { leerValores, valoresDeRegla, type ValoresForm } from "@/lib/agenda/formulario";
-import { reglaGuardada } from "@/lib/agenda/servidor";
+import { cargarSolicitudesAgenda, reglaGuardada } from "@/lib/agenda/servidor";
 import { FormularioAgenda } from "@/components/agenda/formulario-agenda";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { Card } from "@/components/layout/card";
@@ -58,6 +58,7 @@ async function Contenido({
           sedeId: null,
           clienteId: null,
           sedeIds: [],
+          solicitudId: null,
           titulo: "",
           fecha: vis.fecha,
           turnoPred: "personalizado",
@@ -75,7 +76,7 @@ async function Contenido({
   } else {
     const { data: act } = await supabase
       .from("actividades")
-      .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, serie_id, regla_recurrencia, cliente_id, actividad_personal(perfil_id), actividad_sedes(sede_id)")
+      .select("id, titulo, tipo, fecha, hora_inicio, hora_fin, equipo, estado, notas, serie_id, regla_recurrencia, cliente_id, solicitud_id, actividad_personal(perfil_id), actividad_sedes(sede_id)")
       .eq("id", id)
       .maybeSingle();
     if (!act) notFound();
@@ -90,6 +91,7 @@ async function Contenido({
           sedeId: null,
           clienteId: act.cliente_id ?? null,
           sedeIds: ((act.actividad_sedes ?? []) as any[]).map((s) => s.sede_id as number),
+          solicitudId: act.solicitud_id ?? null,
           titulo: act.titulo,
           fecha: act.fecha,
           turnoPred: "personalizado",
@@ -105,9 +107,10 @@ async function Contenido({
     if (valores.tipo === "visita") valores.tipo = "otro";
   }
 
-  const [{ data: perfiles }, sedesCatalogo] = await Promise.all([
+  const [{ data: perfiles }, sedesCatalogo, solicitudes] = await Promise.all([
     supabase.from("perfiles").select("id, nombre, rol").neq("rol", "cliente").order("nombre"),
     cargarOpcionesSedes(supabase),
+    cargarSolicitudesAgenda(supabase, valores.solicitudId),
   ]);
 
   const [a, m] = fechaVolver.split("-");
@@ -129,6 +132,7 @@ async function Contenido({
         contratos={[]}
         sedesContrato={[]}
         sedesCatalogo={sedesCatalogo}
+        solicitudes={solicitudes}
         perfiles={(perfiles ?? []) as any[]}
         cancelarHref={volver}
         edicion={{ origen: tipo, id, repetida, servicioTexto }}

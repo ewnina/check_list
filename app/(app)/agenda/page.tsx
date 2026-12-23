@@ -67,7 +67,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const hrefDia = (fecha: string) => hrefAgenda({ ...base, y: anio, m: mes, d: fecha });
   const titulo = esEmpleado ? "Agenda" : "Mi calendario";
 
-  const tiposLeyenda: TipoEvento[] = esEmpleado ? ["visita", "reunion", "capacitacion", "mantenimiento", "checklist", "otro"] : ["visita"];
+  const tiposLeyenda: TipoEvento[] = esEmpleado ? ["visita", "reunion", "capacitacion", "mantenimiento", "checklist", "solicitud", "otro"] : ["visita"];
 
   const error = uno(sp.error);
   const aviso = uno(sp.aviso);
@@ -163,8 +163,9 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
             semanas={semanas}
             hoy={hoy}
             seleccionado={seleccionado}
-            eventosPorDia={porDia}
-            hrefDia={hrefDia}
+            eventosPorDia={Object.fromEntries(porDia)}
+            hrefs={Object.fromEntries(Array.from({ length: semanas * 7 }, (_, i) => sumarDias(inicio, i)).map((f) => [f, hrefDia(f)]))}
+            puedeMover={gestor}
           />
           <LeyendaTipos tipos={tiposLeyenda} />
         </div>

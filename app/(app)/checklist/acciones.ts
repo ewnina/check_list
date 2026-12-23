@@ -8,7 +8,12 @@ import { idOpcional, validarVinculo } from "@/lib/vinculos";
 type Resultado = { ok: true; id: number } | { ok: false; mensaje: string; errores?: ErrorInspeccion[] };
 
 /** Crea o actualiza una inspección (borrador o finalizada) en una sola transacción. */
-export async function guardarInspeccion(id: number | null, datos: unknown, finalizar: boolean): Promise<Resultado> {
+export async function guardarInspeccion(
+  id: number | null,
+  datos: unknown,
+  finalizar: boolean,
+  solicitudId: number | null = null,
+): Promise<Resultado> {
   const { supabase } = await requireRol(...EMPLEADOS);
 
   if (id !== null && !(Number.isInteger(id) && id > 0)) return { ok: false, mensaje: "Datos inválidos" };
@@ -43,6 +48,13 @@ export async function guardarInspeccion(id: number | null, datos: unknown, final
   if (error || typeof data !== "number") {
     console.error("[checklist/guardar]", error?.message);
     return { ok: false, mensaje: "No se pudo guardar la inspección. Inténtalo de nuevo." };
+  }
+
+  // Check list creado desde una solicitud: se asocia si la solicitud es del mismo cliente.
+  if (id === null && solicitudId && Number.isInteger(solicitudId) && solicitudId > 0) {
+    const { data: insp } = await supabase.from("inspecciones").select("cliente_id").eq("id", data).maybeSingle();
+    const valida = insp ? await validarVinculo(supabase, "solicitudes", solicitudId, insp.cliente_id) : null;
+    if (valida) await supabase.from("inspecciones").update({ solicitud_id: valida }).eq("id", data);
   }
 
   revalidatePath("/checklist");

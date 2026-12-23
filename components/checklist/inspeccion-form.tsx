@@ -41,6 +41,7 @@ export function InspeccionForm({
   firmaUrls,
   fotoUrls = {},
   soloLectura = false,
+  solicitudId = null,
 }: {
   inspeccionId: number | null;
   numero: string | null;
@@ -51,6 +52,8 @@ export function InspeccionForm({
   firmaUrls: Vistas;
   fotoUrls?: Record<string, string>;
   soloLectura?: boolean;
+  /** Solicitud de origen (solo al crear): el check list queda asociado a ella. */
+  solicitudId?: number | null;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -199,7 +202,7 @@ export function InspeccionForm({
     }
     setErrores([]);
     iniciar(async () => {
-      const r = await guardarInspeccion(inspeccionId, datos, finalizar);
+      const r = await guardarInspeccion(inspeccionId, datos, finalizar, solicitudId);
       if (!r.ok) {
         setErrores(r.errores ?? []);
         setAviso({ tipo: "error", texto: r.mensaje });

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { fallo, idDe, rechazar, requireRol, type Rol } from "@/lib/auth";
 import { advertenciasDe } from "@/lib/agenda/advertencias";
 import { detectarConflicto, type EventoConflicto } from "@/lib/agenda/conflictos";
-import { partes, sumarDias } from "@/lib/agenda/fechas";
+import { esFechaValida, partes, sumarDias } from "@/lib/agenda/fechas";
 import { horasDe, horizonte, leerValores, reglaDe, validarValores, type ValoresForm } from "@/lib/agenda/formulario";
 import { generarOcurrencias } from "@/lib/agenda/recurrencia";
 import {
@@ -22,7 +22,7 @@ import {
   volverAlFormulario,
   type Programacion,
 } from "@/lib/agenda/servidor";
-import type { EstadoAgenda, ReglaRecurrencia } from "@/lib/agenda/tipos";
+import type { Equipo, EstadoAgenda, ReglaRecurrencia } from "@/lib/agenda/tipos";
 
 const GESTORES: Rol[] = ["admin", "supervisor"];
 const ESTADOS: EstadoAgenda[] = ["programada", "realizada", "reprogramada", "cancelada"];
@@ -47,6 +47,37 @@ function origenDe(formData: FormData): "visita" | "actividad" {
 async function servicioProgramable(supabase: Supabase, id: number) {
   const { data } = await supabase.from("servicios").select("id, estado").eq("id", id).maybeSingle();
   return !!data && ["programado", "en_curso"].includes(data.estado);
+}
+
+type Destino = { titulo: string; clienteId: number | null; solicitudId: number | null; sedeIds: number[]; notas: string };
+
+/** Título, cliente, sedes y notas por defecto de una actividad según su tipo (check list o solicitud de servicio). */
+async function destinoActividad(supabase: Supabase, v: ValoresForm, volver: (m: string) => never): Promise<Destino> {
+  const nada: Destino = { titulo: v.titulo, clienteId: null, solicitudId: null, sedeIds: [], notas: "" };
+
+  if (v.tipo === "checklist") {
+    const r = await validarSedesCliente(supabase, v.clienteId as number, v.sedeIds);
+    if ("error" in r) volver(r.error);
+    return { ...nada, titulo: tituloChecklist(r.cliente), clienteId: v.clienteId, sedeIds: v.sedeIds };
+  }
+
+  if (v.tipo === "solicitud") {
+    const { data: s } = await supabase
+      .from("solicitudes")
+      .select("id, cliente_id, sede_id, descripcion, clientes(nombre)")
+      .eq("id", v.solicitudId as number)
+      .maybeSingle();
+    if (!s) volver("La solicitud no existe.");
+    return {
+      titulo: `Solicitud #${s.id} · ${(s.clientes as any)?.nombre ?? "Cliente"}`,
+      clienteId: s.cliente_id,
+      solicitudId: s.id,
+      sedeIds: s.sede_id ? [s.sede_id] : [],
+      notas: String(s.descripcion ?? "").slice(0, 2000),
+    };
+  }
+
+  return nada;
 }
 
 async function reemplazarSedes(supabase: Supabase, actividadIds: number[], sedeIds: number[]) {
@@ -102,12 +133,8 @@ export async function crearAgenda(formData: FormData) {
     volver("Alguna de las personas elegidas no es válida.");
   }
 
-  let titulo = v.titulo;
-  if (v.tipo === "checklist") {
-    const sedes = await validarSedesCliente(supabase, v.clienteId as number, v.sedeIds);
-    if ("error" in sedes) volver(sedes.error);
-    titulo = tituloChecklist(sedes.cliente);
-  }
+  const destino = await destinoActividad(supabase, v, volver);
+  const titulo = destino.titulo;
 
   let limite = horizonte(v.fecha, v.hasta);
   if (contrato?.vigente_hasta && contrato.vigente_hasta < limite) limite = contrato.vigente_hasta;
@@ -203,13 +230,14 @@ export async function crearAgenda(formData: FormData) {
         fechas.map((fecha) => ({
           titulo,
           tipo: v.tipo,
-          cliente_id: v.tipo === "checklist" ? v.clienteId : null,
+          cliente_id: destino.clienteId,
+          solicitud_id: destino.solicitudId,
           fecha,
           hora_inicio: horas.inicio,
           hora_fin: horas.fin,
           equipo: v.equipo,
           estado: regla ? "programada" : v.estado,
-          notas: v.notas || null,
+          notas: v.notas || destino.notas || null,
           serie_id: serie,
           regla_recurrencia: regla,
         })),
@@ -231,10 +259,10 @@ export async function crearAgenda(formData: FormData) {
         fallo("crearAgenda/personal", e2);
       }
     }
-    if (v.tipo === "checklist" && ids.length) {
+    if (destino.sedeIds.length && ids.length) {
       const { error: e3 } = await supabase
         .from("actividad_sedes")
-        .insert(ids.flatMap((actividad_id) => v.sedeIds.map((sede_id) => ({ actividad_id, sede_id }))));
+        .insert(ids.flatMap((actividad_id) => destino.sedeIds.map((sede_id) => ({ actividad_id, sede_id }))));
       if (e3) {
         await supabase.from("actividades").delete().in("id", ids);
         fallo("crearAgenda/sedes", e3);
@@ -393,15 +421,20 @@ async function editarActividad(
   const horas = horasDe(v);
   const esReunion = v.tipo === "reunion";
 
-  let titulo = v.titulo;
-  if (v.tipo === "checklist") {
-    const sedes = await validarSedesCliente(supabase, v.clienteId as number, v.sedeIds);
-    if ("error" in sedes) volver(sedes.error);
-    titulo = tituloChecklist(sedes.cliente);
-  }
-  const sedesDelEvento = v.tipo === "checklist" ? v.sedeIds : [];
+  const destino = await destinoActividad(supabase, v, volver);
+  const titulo = destino.titulo;
+  const sedesDelEvento = destino.sedeIds;
 
-  const campos = { titulo, tipo: v.tipo, cliente_id: v.tipo === "checklist" ? v.clienteId : null, hora_inicio: horas.inicio, hora_fin: horas.fin, equipo: v.equipo, notas: v.notas || null };
+  const campos = {
+    titulo,
+    tipo: v.tipo,
+    cliente_id: destino.clienteId,
+    solicitud_id: destino.solicitudId,
+    hora_inicio: horas.inicio,
+    hora_fin: horas.fin,
+    equipo: v.equipo,
+    notas: v.notas || destino.notas || null,
+  };
 
   if (alcance === "solo" || !act.serie_id) {
     const existentes = await cargarExistentes(supabase, v.fecha, v.fecha, new Set([`a${id}`]));
@@ -679,4 +712,67 @@ export async function reactivarProgramacion(formData: FormData) {
   revalidatePath(PROGRAMACIONES);
   revalidatePath("/agenda");
   redirect(PROGRAMACIONES);
+}
+
+// ---------- Mover con arrastrar y soltar ----------
+type ResultadoMover = { ok: true; avisos: string[] } | { ok: false; mensaje: string };
+
+/** Cambia solo la fecha de una visita o actividad programada (arrastrar y soltar). Revisa conflictos como el formulario. */
+export async function moverEventoAgenda(origen: string, id: number, fecha: string): Promise<ResultadoMover> {
+  const { supabase } = await requireRol(...GESTORES);
+  if ((origen !== "visita" && origen !== "actividad") || !Number.isInteger(id) || id <= 0 || !esFechaValida(fecha)) {
+    return { ok: false, mensaje: "Datos inválidos." };
+  }
+
+  let actual: { fecha: string; estado: string; hora_inicio: string | null; hora_fin: string | null; equipo: Equipo; esReunion: boolean; etiqueta: string };
+  let clave: string;
+
+  if (origen === "visita") {
+    clave = `v${id}`;
+    const { data: v } = await supabase
+      .from("servicio_visitas")
+      .select("id, fecha, estado, hora_inicio, hora_fin, equipo, servicios(estado, periodo)")
+      .eq("id", id)
+      .maybeSingle();
+    if (!v) return { ok: false, mensaje: "La visita no existe." };
+    const servicio: any = v.servicios;
+    if (servicio?.estado === "terminado") return { ok: false, mensaje: "El servicio ya está terminado: no se puede reprogramar." };
+    if (servicio?.periodo && String(servicio.periodo).slice(0, 7) !== fecha.slice(0, 7)) {
+      return { ok: false, mensaje: "Las visitas de un servicio de contrato solo se mueven dentro de su mes." };
+    }
+    actual = { ...v, equipo: v.equipo as Equipo, esReunion: false, etiqueta: "esta visita" };
+  } else {
+    clave = `a${id}`;
+    const { data: a } = await supabase
+      .from("actividades")
+      .select("id, titulo, tipo, fecha, estado, hora_inicio, hora_fin, equipo")
+      .eq("id", id)
+      .maybeSingle();
+    if (!a) return { ok: false, mensaje: "La actividad no existe." };
+    actual = { ...a, equipo: a.equipo as Equipo, esReunion: a.tipo === "reunion", etiqueta: a.titulo };
+  }
+
+  if (actual.estado !== "programada") return { ok: false, mensaje: "Solo se pueden mover los eventos programados." };
+  if (actual.fecha === fecha) return { ok: true, avisos: [] };
+
+  const existentes = await cargarExistentes(supabase, fecha, fecha, new Set([clave]));
+  const choque = detectarConflicto(
+    [{ id: clave, fecha, horaInicio: actual.hora_inicio, horaFin: actual.hora_fin, equipo: actual.equipo, esReunion: actual.esReunion, estado: "programada", etiqueta: actual.etiqueta }],
+    existentes,
+  );
+  if (!choque.ok) return { ok: false, mensaje: choque.mensaje };
+
+  const { error } = await supabase
+    .from(origen === "visita" ? "servicio_visitas" : "actividades")
+    .update({ fecha })
+    .eq("id", id);
+  if (error) {
+    const conflicto = mensajeConflictoDb(error);
+    if (conflicto) return { ok: false, mensaje: conflicto };
+    console.error("[agenda/mover]", error.message);
+    return { ok: false, mensaje: "No se pudo mover el evento. Inténtalo de nuevo." };
+  }
+
+  revalidatePath("/agenda");
+  return { ok: true, avisos: advertenciasDe([fecha], actual.hora_fin?.slice(0, 5) ?? null) };
 }

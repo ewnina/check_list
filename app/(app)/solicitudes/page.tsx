@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Eye, Plus } from "lucide-react";
+import { CalendarPlus, Eye, Plus } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { ESTADOS, EstadoBadge, fechaCorta } from "@/lib/fumi";
 import {
@@ -24,17 +24,22 @@ import { TablaDatos, type Columna } from "@/components/layout/tabla";
 
 const RUTA = "/solicitudes";
 
+/** Abre la nueva entrada de agenda con la solicitud y su fecha preferida (sin fecha, se propone hoy). */
+const hrefAgendar = (s: { id: number; fecha_preferida: string | null }) =>
+  `/agenda/nueva?tipo=solicitud&solicitud_id=${s.id}${s.fecha_preferida ? `&fecha=${s.fecha_preferida}` : ""}`;
+
 async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
   const b = leerBase(sp, true);
   const estado = uno(sp.estado) in ESTADOS ? uno(sp.estado) : "";
-  const { supabase, esEmpleado } = await requireSesion();
+  const { supabase, esEmpleado, perfil } = await requireSesion();
+  const esGestor = perfil.rol === "admin" || perfil.rol === "supervisor";
   const cliente = esEmpleado ? enteroPositivo(uno(sp.cliente)) : null;
   const filas = rangoFilas(b);
 
   let consulta = supabase
     .from("solicitudes")
-    .select("id, descripcion, plagas, estado, created_at, clientes(nombre), sedes(nombre)", { count: "exact" })
+    .select("id, descripcion, plagas, estado, created_at, fecha_preferida, clientes(nombre), sedes(nombre)", { count: "exact" })
     .order("created_at", { ascending: false })
     .range(filas.desde, filas.hasta);
 
@@ -84,6 +89,9 @@ async function Lista({ searchParams }: { searchParams: Promise<Params> }) {
       celda: (s) => (
         <Acciones>
           <AccionIcono href={`${RUTA}/${s.id}`} titulo={`Ver solicitud #${s.id}`} icono={Eye} />
+          {esGestor && (
+            <AccionIcono href={hrefAgendar(s)} titulo={`Agregar la solicitud #${s.id} a la agenda`} icono={CalendarPlus} />
+          )}
         </Acciones>
       ),
     },

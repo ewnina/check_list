@@ -7,6 +7,7 @@ export const TIPOS: Record<TipoEvento, { texto: string; punto: string; chip: str
   capacitacion: { texto: "Capacitación", punto: "bg-success", chip: "bg-success text-success-foreground" },
   mantenimiento: { texto: "Mantenimiento", punto: "bg-secondary", chip: "bg-secondary text-secondary-foreground" },
   checklist: { texto: "Check list", punto: "bg-warning", chip: "bg-warning text-warning-foreground" },
+  solicitud: { texto: "Solicitud de servicio", punto: "bg-danger", chip: "bg-danger text-danger-foreground" },
   otro: { texto: "Otro", punto: "bg-brand", chip: "bg-brand text-brand-foreground" },
 };
 

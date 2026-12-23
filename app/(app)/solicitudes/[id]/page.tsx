@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CalendarPlus } from "lucide-react";
 import { requireSesion } from "@/lib/auth";
 import { mesAnio } from "@/lib/contratos";
 import { ESTADOS, EstadoBadge, EstadoCotizacionBadge, EstadoFacturaBadge, EstadoServicioBadge, fechaCorta, moneda } from "@/lib/fumi";
@@ -58,6 +59,11 @@ async function Detalle({
         : Promise.resolve({ data: [] as any[] }),
     ]);
 
+  const { data: agendadas } = esEmpleado
+    ? await supabase.from("actividades").select("id, fecha, estado").eq("solicitud_id", s.id).order("fecha")
+    : { data: [] as any[] };
+  const hrefAgendar = `/agenda/nueva?tipo=solicitud&solicitud_id=${s.id}${s.fecha_preferida ? `&fecha=${s.fecha_preferida}` : ""}`;
+
   const opcionesEstado = [...ESTADOS_MANUALES] as string[];
   if (!opcionesEstado.includes(s.estado)) opcionesEstado.unshift(s.estado);
 
@@ -67,10 +73,36 @@ async function Detalle({
         titulo={`Solicitud #${s.id}`}
         subtitulo={`${s.clientes?.nombre} — ${s.sedes?.nombre}`}
         migas={[{ texto: "Solicitudes", href: "/solicitudes" }, { texto: `#${s.id}` }]}
-        acciones={<EstadoBadge estado={s.estado} />}
+        acciones={
+          <div className="flex flex-wrap items-center gap-2">
+            {esGestor && (
+              <Link
+                href={hrefAgendar}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border bg-card px-3 py-1.5 text-sm hover:bg-accent"
+              >
+                <CalendarPlus className="h-4 w-4" /> Agregar a la agenda
+              </Link>
+            )}
+            <EstadoBadge estado={s.estado} />
+          </div>
+        }
       />
 
       <AvisoError mensaje={error} />
+      {!!agendadas?.length && (
+        <p className="rounded border border-info bg-info/10 p-3 text-sm">
+          Agendada en la agenda el{" "}
+          {agendadas.map((a: any, i: number) => (
+            <span key={a.id}>
+              {i > 0 && ", "}
+              <Link href={`/agenda?y=${Number(a.fecha.slice(0, 4))}&m=${Number(a.fecha.slice(5, 7))}&d=${a.fecha}`} className="text-primary hover:underline">
+                {fechaCorta(a.fecha)}
+              </Link>
+            </span>
+          ))}
+          .
+        </p>
+      )}
 
       <Card titulo="Datos de la solicitud">
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">

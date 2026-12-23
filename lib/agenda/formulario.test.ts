@@ -51,6 +51,12 @@ describe("validarValores", () => {
     expect(valores({ ...cl, cliente_id: "3", sedes: ["5", "6", "5", "x"] }).sedeIds).toEqual([5, 6]);
   });
 
+  it("una solicitud de servicio exige la solicitud, no título", () => {
+    const sol = { tipo: "solicitud", fecha: "2027-01-12" };
+    expect(validarValores(valores(sol))).toMatch(/solicitud/);
+    expect(validarValores(valores({ ...sol, solicitud_id: "8" }))).toBeNull();
+  });
+
   it("exige días en la repetición semanal", () => {
     expect(validarValores(valores({ ...base, repetir: "semanal" }))).toMatch(/día/);
     expect(validarValores(valores({ ...base, repetir: "semanal", dias: ["4", "5", "6"] }))).toBeNull();

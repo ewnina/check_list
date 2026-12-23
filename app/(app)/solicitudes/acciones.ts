@@ -35,7 +35,6 @@ export async function crearSolicitud(formData: FormData) {
       sede_id: sede.id,
       descripcion,
       plagas,
-      frecuencia: String(formData.get("frecuencia") ?? "") || null,
       fecha_preferida: String(formData.get("fecha_preferida") ?? "") || null,
     })
     .select("id")

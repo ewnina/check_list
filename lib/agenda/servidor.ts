@@ -226,6 +226,21 @@ export async function validarSedesCliente(
   return { cliente: cliente.data.nombre as string };
 }
 
+/** Solicitudes que se pueden agendar (abiertas), más la indicada aunque ya esté cerrada. */
+export async function cargarSolicitudesAgenda(supabase: Supabase, incluirId: number | null) {
+  const columnas = "id, descripcion, fecha_preferida, clientes(nombre), sedes(nombre)";
+  const [abiertas, actual] = await Promise.all([
+    supabase.from("solicitudes").select(columnas).in("estado", ["pendiente", "en_evaluacion", "evaluada"]).order("id", { ascending: false }).limit(200),
+    incluirId ? supabase.from("solicitudes").select(columnas).eq("id", incluirId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const filas = [...((abiertas.data ?? []) as any[])];
+  if (actual.data && !filas.some((s) => s.id === (actual.data as any).id)) filas.unshift(actual.data);
+  return filas.map((s) => ({
+    id: s.id as number,
+    texto: `#${s.id} · ${s.clientes?.nombre ?? "Cliente"} — ${s.sedes?.nombre ?? "Sin sede"} · ${String(s.descripcion ?? "").slice(0, 40)}`,
+  }));
+}
+
 export const tituloChecklist = (cliente: string) => `Check list · ${cliente}`;
 
 export async function personalValido(supabase: Supabase, ids: string[]): Promise<boolean> {

@@ -41,7 +41,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   }
 
   const base = { tipo, equipo, cliente };
-  const tiposLeyenda: TipoEvento[] = esEmpleado ? ["visita", "reunion", "capacitacion", "mantenimiento", "checklist", "otro"] : ["visita"];
+  const tiposLeyenda: TipoEvento[] = esEmpleado ? ["visita", "reunion", "capacitacion", "mantenimiento", "checklist", "solicitud", "otro"] : ["visita"];
   const titulo = esEmpleado ? "Agenda" : "Mi calendario";
   const enlaceAnio = (y: number) => hrefAgenda({ ...base, y }, "/agenda/anio");
 

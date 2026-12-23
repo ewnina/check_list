@@ -211,6 +211,8 @@ Si cambias el esquema, escribe el SQL como migración nueva y actualiza `BASE_DE
 
 ## Estado del proyecto
 
+- [x] **Solicitud de servicio en la agenda** (`migracion_agenda_solicitud.sql`, ejecutarla después de `migracion_agenda_checklist.sql`): botón «Agregar a la agenda» en la lista y el detalle de la solicitud (admin y supervisor), que abre la nueva entrada con la solicitud y su fecha preferida (hoy si falta); actividad `tipo = 'solicitud'` con `actividades.solicitud_id`. Además «Nueva solicitud» ya no tiene Frecuencia y el cliente se elige por autocomplete (`components/solicitudes/selector-cliente-sede.tsx`). Pendiente probar en el navegador
+
 - [x] **Check list en la agenda** (`migracion_agenda_checklist.sql`, ejecutarla después de `migracion_agenda.sql` y antes de desplegar): nuevo tipo de entrada «Check list» (actividad con `cliente_id` y varias sedes en `actividad_sedes`, selector autocomplete multiselect en `components/agenda/selector-sedes-cliente.tsx`), con repetición, personal y estado como las demás; el panel del día ofrece «Iniciar check list» (`/checklist/nuevo?sedes=...`). Solo personal (el cliente no la ve en «Mi calendario»). Pendiente probar en el navegador
 
 - [x] **Resumen de check list** (`/reportes/checklist`, `migracion_reporte_checklist.sql`, `lib/reporte-checklist.ts`, `lib/pdf/reporte-checklist.tsx`, `components/checklist/reporte-form.tsx` y `multi-select.tsx`): reporte guardado con header (cliente, departamento manual, personal receptor con historial y texto libre, supervisores, aplicadores, rango y sedes) y detalle ítem por ítem de los check list finalizados (observaciones, recomendaciones, firmas y fotos), con PDF horizontal. Ejecutar la migración antes de desplegar. Pendiente probar en el navegador

@@ -6,7 +6,7 @@ import { cargarOpcionesSedes } from "@/lib/checklist-datos";
 import { esFechaValida } from "@/lib/agenda/fechas";
 import { horasDe, horizonte, leerValores, reglaDe } from "@/lib/agenda/formulario";
 import { describirRegla, generarOcurrencias } from "@/lib/agenda/recurrencia";
-import { hoyISO } from "@/lib/agenda/servidor";
+import { cargarSolicitudesAgenda, hoyISO } from "@/lib/agenda/servidor";
 import { FormularioAgenda, type VistaPrevia } from "@/components/agenda/formulario-agenda";
 import { AvisoError } from "@/components/layout/aviso-error";
 import { ContentHeader } from "@/components/layout/content-header";
@@ -41,7 +41,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   }
 
   const hoy = hoyISO();
-  const [{ data: servicios }, { data: perfiles }, { data: contratosBd }, sedesCatalogo] = await Promise.all([
+  const [{ data: servicios }, { data: perfiles }, { data: contratosBd }, sedesCatalogo, solicitudes] = await Promise.all([
     supabase
       .from("servicios")
       .select("id, sedes(nombre), clientes(nombre)")
@@ -56,6 +56,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
       .or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`)
       .order("nombre"),
     cargarOpcionesSedes(supabase),
+    cargarSolicitudesAgenda(supabase, valores.solicitudId),
   ]);
 
   const contratos = ((contratosBd ?? []) as any[]).map((c) => ({
@@ -88,6 +89,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         contratos={contratos}
         sedesContrato={sedesContrato}
         sedesCatalogo={sedesCatalogo}
+        solicitudes={solicitudes}
         perfiles={(perfiles ?? []) as any[]}
         vista={vista}
         cancelarHref="/agenda"

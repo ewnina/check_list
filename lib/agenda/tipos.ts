@@ -1,6 +1,6 @@
 export type Equipo = "completo" | "a" | "b";
 export type EstadoAgenda = "programada" | "realizada" | "reprogramada" | "cancelada";
-export type TipoActividad = "reunion" | "capacitacion" | "mantenimiento" | "checklist" | "otro";
+export type TipoActividad = "reunion" | "capacitacion" | "mantenimiento" | "checklist" | "solicitud" | "otro";
 export type TipoEvento = "visita" | TipoActividad;
 export type Turno = "dia" | "noche";
 
@@ -31,6 +31,8 @@ export type EventoAgenda = {
   servicioId: number | null;
   clienteId: number | null;
   notas: string | null;
-  /** Sedes de un evento «Check list» (vacío en los demás). */
+  /** Sedes de un evento «Check list» o «Solicitud» (vacío en los demás). */
   sedeIds: number[];
+  /** Solicitud de servicio agendada (solo en eventos de tipo «solicitud»). */
+  solicitudId: number | null;
 };

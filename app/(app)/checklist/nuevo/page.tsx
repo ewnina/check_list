@@ -11,7 +11,15 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
   const { sedes, lideres, areas } = await cargarCatalogo(supabase);
 
   // Desde la agenda llegan las sedes programadas (?sedes=1,2,3): solo se aceptan las existentes y de un mismo cliente.
+  // Desde una solicitud (?solicitud=ID) llegan su cliente y su sede.
+  const solicitudPedida = Number(uno(sp.solicitud));
+  const { data: solicitud } =
+    Number.isInteger(solicitudPedida) && solicitudPedida > 0
+      ? await supabase.from("solicitudes").select("id, sede_id").eq("id", solicitudPedida).maybeSingle()
+      : { data: null };
+
   const pedidas = [...new Set(uno(sp.sedes).split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!pedidas.length && solicitud?.sede_id) pedidas.push(solicitud.sede_id);
   const validas = pedidas.map((id) => sedes.find((s) => s.valor === id)).filter((s) => !!s);
   const clientePrevio = validas[0]?.clienteId ?? null;
   const sedeIds = validas.filter((s) => s.clienteId === clientePrevio).map((s) => s.valor as number);
@@ -27,6 +35,7 @@ async function Contenido({ searchParams }: { searchParams: Promise<Params> }) {
         inspeccionId={null}
         numero={null}
         fechaHora={null}
+        solicitudId={solicitud?.id ?? null}
         sedes={sedes}
         lideres={lideres}
         firmaUrls={{ realizo: null, recibio: null }}

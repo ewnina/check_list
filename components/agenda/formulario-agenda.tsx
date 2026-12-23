@@ -11,7 +11,7 @@ import { SelectorSedesCliente } from "./selector-sedes-cliente";
 import { SelectorRegla } from "./selector-regla";
 
 const campo = "w-full rounded border bg-card px-3 py-2";
-const TIPOS_ACTIVIDAD = ["reunion", "capacitacion", "mantenimiento", "checklist", "otro"] as const;
+const TIPOS_ACTIVIDAD = ["reunion", "capacitacion", "mantenimiento", "checklist", "solicitud", "otro"] as const;
 
 export type VistaPrevia = { descripcion: string; fechas: string[]; total: number; avisos: string[] };
 
@@ -25,6 +25,8 @@ type Props = {
   sedesContrato: { id: number; texto: string }[];
   /** Todas las sedes con su cliente, para programar un check list. */
   sedesCatalogo: OpcionSede[];
+  /** Solicitudes de servicio que se pueden agendar (tipo «Solicitud de servicio»). */
+  solicitudes: { id: number; texto: string }[];
   perfiles: { id: string; nombre: string; rol: string }[];
   vista?: VistaPrevia | null;
   cancelarHref: string;
@@ -54,7 +56,7 @@ function SelectHora({ nombre, etiqueta, valor }: { nombre: string; etiqueta: str
   );
 }
 
-export function FormularioAgenda({ modo, valores: v, servicios, contratos, sedesContrato, sedesCatalogo, perfiles, vista, cancelarHref, edicion }: Props) {
+export function FormularioAgenda({ modo, valores: v, servicios, contratos, sedesContrato, sedesCatalogo, solicitudes, perfiles, vista, cancelarHref, edicion }: Props) {
   const editar = modo === "editar";
   const esVisita = v.tipo === "visita";
   const boton = "cursor-pointer rounded px-4 py-2 text-sm";
@@ -124,6 +126,16 @@ export function FormularioAgenda({ modo, valores: v, servicios, contratos, sedes
                   </label>
                 </>
               )}
+
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                Solicitud (solo para «Solicitud de servicio»; usa su cliente, sede y descripción)
+                <select name="solicitud_id" defaultValue={v.solicitudId ?? ""} className={campo}>
+                  <option value="">— Elige una solicitud —</option>
+                  {solicitudes.map((s) => (
+                    <option key={s.id} value={s.id}>{s.texto}</option>
+                  ))}
+                </select>
+              </label>
 
               <SelectorSedesCliente sedes={sedesCatalogo} clienteInicial={v.clienteId} sedesIniciales={v.sedeIds} />
 

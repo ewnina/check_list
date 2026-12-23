@@ -95,6 +95,9 @@ export function PanelDia({
                         icono={ClipboardCheck}
                       />
                     )}
+                    {e.tipo === "solicitud" && e.solicitudId && (
+                      <AccionIcono href={`/solicitudes/${e.solicitudId}`} titulo={`Ver la solicitud #${e.solicitudId}`} icono={Eye} />
+                    )}
                     {e.servicioId && (
                       <AccionIcono href={`/servicios/${e.servicioId}`} titulo={`Ver el servicio de ${e.titulo}`} icono={Eye} />
                     )}

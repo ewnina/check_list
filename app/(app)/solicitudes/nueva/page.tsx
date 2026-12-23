@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { requireSesion } from "@/lib/auth";
+import { cargarOpcionesSedes } from "@/lib/checklist-datos";
+import { SelectorClienteSede } from "@/components/solicitudes/selector-cliente-sede";
 import { Card } from "@/components/layout/card";
 import { ContentHeader } from "@/components/layout/content-header";
 import { crearSolicitud } from "../acciones";
@@ -11,10 +13,7 @@ async function Formulario() {
   const { supabase, perfil, esEmpleado } = await requireSesion();
 
   // Empleados ven todas las sedes; un cliente solo las de su empresa (RLS)
-  const { data: sedes } = await supabase
-    .from("sedes")
-    .select("id, nombre, clientes(nombre)")
-    .order("nombre");
+  const sedes = await cargarOpcionesSedes(supabase);
 
   const { data: plagas } = await supabase
     .from("plagas")
@@ -31,23 +30,13 @@ async function Formulario() {
     );
   }
 
-  if (!sedes?.length) {
+  if (!sedes.length) {
     return <p className={aviso}>No hay sedes registradas. Primero crea un cliente y sus sedes.</p>;
   }
 
   return (
     <form action={crearSolicitud} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1 text-sm">
-        Sede / ubicación *
-        <select name="sede_id" required className={campo}>
-          {sedes.map((s: any) => (
-            <option key={s.id} value={s.id}>
-              {esEmpleado ? `${s.clientes?.nombre} — ` : ""}
-              {s.nombre}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectorClienteSede sedes={sedes} conCliente={esEmpleado} />
 
       <label className="flex flex-col gap-1 text-sm">
         ¿Qué problema tienen? *
@@ -75,22 +64,10 @@ async function Formulario() {
         <input name="plagas_otras" className={campo} placeholder="Otras plagas (opcional)" />
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
-          Frecuencia
-          <select name="frecuencia" className={campo} defaultValue="Única">
-            <option>Única</option>
-            <option>Semanal</option>
-            <option>Quincenal</option>
-            <option>Mensual</option>
-            <option>Semanal-Mensual</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Fecha preferida
-          <input type="date" name="fecha_preferida" className={campo} />
-        </label>
-      </div>
+      <label className="flex flex-col gap-1 text-sm sm:max-w-xs">
+        Fecha preferida
+        <input type="date" name="fecha_preferida" className={campo} />
+      </label>
 
       <button className="self-start rounded bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">
         Enviar solicitud

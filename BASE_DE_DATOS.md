@@ -617,3 +617,8 @@ Un check list programado es una **actividad** de la agenda con `tipo = 'checklis
 | `actividad_sedes` | `actividad_id`, `sede_id` (PK compuesta); el trigger `validar_sede_actividad` exige que la sede sea del cliente del evento |
 
 RLS de `actividad_sedes`: empleados leen; solo `es_gestor()` (admin y supervisor) escribe. El cliente no ve actividades. Las reglas de conflicto de la agenda se aplican igual que a las demás entradas operativas.
+
+
+## Solicitud de servicio en la agenda (`migracion_agenda_solicitud.sql`)
+
+Una solicitud se agenda como **actividad** con `tipo = 'solicitud'` y `actividades.solicitud_id` (el botón «Agregar a la agenda» de la lista y del detalle abre `/agenda/nueva?tipo=solicitud&solicitud_id=ID&fecha=FECHA_PREFERIDA`; sin fecha preferida se propone hoy). El título es «Solicitud #N · Cliente», el cliente va en `actividades.cliente_id`, la sede en `actividad_sedes` y las notas toman la descripción de la solicitud. No cambia el estado de la solicitud, que sigue siendo manual. Solo admin y supervisor la agendan.
