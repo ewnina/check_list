@@ -11,9 +11,9 @@ const e = StyleSheet.create({
   encabezado: { flexDirection: "row", justifyContent: "space-between", marginBottom: 20 },
   logo: { width: 70 },
   empresa: { marginLeft: 12, justifyContent: "center" },
-  empresaNombre: { fontSize: 16, fontFamily: "Helvetica-Bold" },
+  empresaNombre: { fontSize: 12, fontFamily: "Helvetica-Bold" },
   muted: { color: GRIS },
-  titulo: { fontSize: 15, fontFamily: "Helvetica-Bold", color: AZUL, textAlign: "right" },
+  titulo: { fontSize: 12, fontFamily: "Helvetica-Bold", color: AZUL, textAlign: "right" },
   caja: { flexDirection: "row", justifyContent: "space-between", marginBottom: 18 },
   bloque: { width: "48%", padding: 10, borderWidth: 1, borderColor: BORDE, borderRadius: 3 },
   etiqueta: { fontSize: 8, color: GRIS, textTransform: "uppercase", marginBottom: 3 },
@@ -71,7 +71,8 @@ export function CotizacionPDF({ datos, logo }: { datos: DatosCotizacion; logo: B
           <View style={{ flexDirection: "row" }}>
             {logo && <Image src={logo} style={e.logo} />}
             <View style={e.empresa}>
-              <Text style={e.empresaNombre}>{EMPRESA.nombre}</Text>
+              <Text style={e.empresaNombre}>AGB CORPORATION SECURITY & SOLUTIONS</Text>
+              <Text style={e.empresaNombre}>(CLEANERFUMI)</Text>
               <Text style={e.muted}>{EMPRESA.eslogan}</Text>
               {contacto ? <Text style={e.muted}>{contacto}</Text> : null}
             </View>
