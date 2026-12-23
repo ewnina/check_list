@@ -7,18 +7,11 @@ export type OpcionSede = OpcionCombo & { sede: string; clienteId: number | null;
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-/** Opciones de Lugar (Cliente · Sede) y Team Líder, y las secciones del catálogo con sus ítems. */
-export async function cargarCatalogo(supabase: Supabase) {
-  const [sedes, perfiles, tipos] = await Promise.all([
-    supabase.from("sedes").select("id, nombre, cliente_id, clientes(nombre)").order("nombre"),
-    supabase.from("perfiles").select("id, nombre").neq("rol", "cliente").order("nombre"),
-    supabase.from("tipos_area").select("id, nombre, checklist_items(id, descripcion, orden)").order("id"),
-  ]);
-  if (sedes.error) fallo("checklist/sedes", sedes.error);
-  if (perfiles.error) fallo("checklist/perfiles", perfiles.error);
-  if (tipos.error) fallo("checklist/tipos", tipos.error);
-
-  const opcionesSedes: OpcionSede[] = (sedes.data ?? [])
+/** Todas las sedes como opciones (con su cliente), ordenadas por «Cliente · Sede». */
+export async function cargarOpcionesSedes(supabase: Supabase): Promise<OpcionSede[]> {
+  const { data, error } = await supabase.from("sedes").select("id, nombre, cliente_id, clientes(nombre)").order("nombre");
+  if (error) fallo("checklist/sedes", error);
+  return (data ?? [])
     .map((s: any) => ({
       valor: s.id as number,
       texto: `${s.clientes?.nombre ?? "—"} · ${s.nombre}`,
@@ -27,6 +20,17 @@ export async function cargarCatalogo(supabase: Supabase) {
       clienteNombre: (s.clientes?.nombre ?? "—") as string,
     }))
     .sort((a, b) => a.texto.localeCompare(b.texto, "es"));
+}
+
+/** Opciones de Lugar (Cliente · Sede) y Team Líder, y las secciones del catálogo con sus ítems. */
+export async function cargarCatalogo(supabase: Supabase) {
+  const [sedes, perfiles, tipos] = await Promise.all([
+    cargarOpcionesSedes(supabase),
+    supabase.from("perfiles").select("id, nombre").neq("rol", "cliente").order("nombre"),
+    supabase.from("tipos_area").select("id, nombre, checklist_items(id, descripcion, orden)").order("id"),
+  ]);
+  if (perfiles.error) fallo("checklist/perfiles", perfiles.error);
+  if (tipos.error) fallo("checklist/tipos", tipos.error);
 
   const areas: AreaForm[] = (tipos.data ?? []).map((t: any) => ({
     tipo_area_id: t.id,
@@ -39,7 +43,7 @@ export async function cargarCatalogo(supabase: Supabase) {
   }));
 
   return {
-    sedes: opcionesSedes,
+    sedes,
     lideres: (perfiles.data ?? []).map((p) => ({ valor: p.id as string, texto: p.nombre as string })),
     areas,
   };

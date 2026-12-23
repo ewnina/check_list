@@ -591,3 +591,17 @@ Inspección independiente de solicitudes, cotizaciones y facturas, para cualquie
 - `inspeccion_item_fotos` (`migracion_checklist_fotos.sql`, ejecutar después de `migracion_checklist.sql`): hasta 5 fotos por ítem (`inspeccion_item_id`, `storage_path` en el bucket `evidencias`, `checklist_<uuid>/foto_<ts>_<n>.jpg`). La misma migración redefine `guardar_inspeccion()` para guardar `item.fotos` (arreglo de rutas). Mismas políticas RLS que los ítems.
 
 **Envíos** (`migracion_checklist_envios.sql`, ejecutar después de `migracion_checklist_fotos.sql`): `inspecciones.pdf_path` y `pdf_generado_at` (PDF guardado en el bucket privado `inspecciones-pdf`, `<id>.pdf`, solo empleados); `inspeccion_envios` (`inspeccion_id`, `canal` email/whatsapp, `destinatario`, `estado` enviado/error, `error_msg`, `enviado_por`, `enviado_at`; solo empleados). El correo usa Resend (`RESEND_API_KEY`, `RESEND_FROM`, opcional `APP_URL`, solo en el servidor); WhatsApp abre `wa.me` con un enlace firmado de 7 días.
+
+## Reporte resumen de check list (`migracion_reporte_checklist.sql`)
+
+Reporte de los check list finalizados de un cliente, varias sedes y un rango de fechas (`/reportes/checklist`). Solo se guarda el header; el detalle (una fila por ítem con observación o recomendación) se calcula al abrirlo.
+
+| Tabla | Columnas |
+|---|---|
+| `reportes_checklist` | `id`, `cliente_id`, `departamento` (texto manual), `desde`, `hasta` (`hasta >= desde`), `receptores`, `supervisores`, `aplicadores` (`text[]`, nombres), `created_by`, `created_at` |
+| `reporte_checklist_sedes` | `reporte_id`, `sede_id`, `orden` (PK compuesta) |
+
+- `crear_reporte_checklist(p_datos jsonb)`: inserta el header y las sedes en una transacción; valida que las sedes sean del cliente. Solo empleados.
+- `receptores_historicos()`: nombres distintos de `inspecciones.nombre_recibio`, `servicios.receptor_nombre` y `hallazgos.receptor_nombre` (hasta 500) para sugerir «Personal receptor».
+- RLS: empleados todo; los clientes no tienen acceso.
+- Detalle: `Supervisor técnico` = `inspecciones.nombre_realizo`; `Personal receptor` = `inspecciones.nombre_recibio`; `Evidencia` = fotos del ítem. Tope de 500 check list por reporte; el PDF incluye hasta 300 filas y 120 fotos (3 por fila).

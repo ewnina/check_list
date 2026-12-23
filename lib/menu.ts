@@ -59,6 +59,7 @@ export const MENU: ItemMenu[] = [
   { titulo: "Operaciones", href: "/operaciones", icono: "operaciones", seccion: "operacion", roles: empleados },
   { titulo: "Reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: empleados },
   { titulo: "Cumplimiento por cliente", href: "/reportes/contratos", icono: "reportes", seccion: "operacion", roles: empleados },
+  { titulo: "Resumen de check list", href: "/reportes/checklist", icono: "checklist", seccion: "operacion", roles: empleados },
   { titulo: "Mis reportes", href: "/reportes", icono: "reportes", seccion: "operacion", roles: ["cliente"] },
 
   { titulo: "Cotizaciones", href: "/cotizaciones", icono: "cotizaciones", seccion: "facturacion", roles: ["admin"] },

@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 export type OpcionCombo = { valor: string | number; texto: string };
 
+const LIBRE = "__texto_libre__";
+
 const normalizar = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Lista desplegable con búsqueda al escribir y navegación por teclado. */
@@ -17,6 +19,8 @@ export function Combobox({
   placeholder = "Escribe para buscar...",
   deshabilitado = false,
   error,
+  requerido = true,
+  onTextoLibre,
 }: {
   etiqueta: string;
   opciones: OpcionCombo[];
@@ -25,6 +29,9 @@ export function Combobox({
   placeholder?: string;
   deshabilitado?: boolean;
   error?: string;
+  requerido?: boolean;
+  /** Si se indica, se ofrece «Agregar "texto"» para escribir un valor que no está en la lista. */
+  onTextoLibre?: (texto: string) => void;
 }) {
   const id = useId();
   const contenedor = useRef<HTMLDivElement>(null);
@@ -37,14 +44,16 @@ export function Combobox({
   const seleccionada = opciones.find((o) => o.valor === valor);
   const filtradas = useMemo(() => {
     const q = normalizar(busqueda.trim());
-    return q ? opciones.filter((o) => normalizar(o.texto).includes(q)) : opciones;
-  }, [opciones, busqueda]);
+    const coincidentes = q ? opciones.filter((o) => normalizar(o.texto).includes(q)) : opciones;
+    const hayExacta = coincidentes.some((o) => normalizar(o.texto) === q);
+    return onTextoLibre && q && !hayExacta ? [...coincidentes, { valor: LIBRE, texto: `Agregar «${busqueda.trim()}»` }] : coincidentes;
+  }, [opciones, busqueda, onTextoLibre]);
 
   // Autocompletado en línea: la primera opción que empieza con lo escrito completa el texto (resaltado).
   const sugerida = useMemo(() => {
     if (!abierto || !busqueda || sinCompletar) return null;
     const q = normalizar(busqueda);
-    return filtradas.find((o) => normalizar(o.texto.slice(0, busqueda.length)) === q) ?? null;
+    return filtradas.find((o) => o.valor !== LIBRE && normalizar(o.texto.slice(0, busqueda.length)) === q) ?? null;
   }, [abierto, busqueda, filtradas, sinCompletar]);
   const completado = sugerida ? busqueda + sugerida.texto.slice(busqueda.length) : busqueda;
 
@@ -55,7 +64,8 @@ export function Combobox({
   }, [sugerida, busqueda, completado]);
 
   function elegir(o: OpcionCombo) {
-    onCambio(o.valor);
+    if (o.valor === LIBRE) onTextoLibre?.(busqueda.trim());
+    else onCambio(o.valor);
     setAbierto(false);
     setBusqueda("");
   }
@@ -94,7 +104,7 @@ export function Combobox({
       }}
     >
       <label htmlFor={id} className="text-sm font-medium">
-        {etiqueta} <span className="text-danger" aria-hidden="true">*</span>
+        {etiqueta} {requerido && <span className="text-danger" aria-hidden="true">*</span>}
       </label>
       <div className="relative">
         <input
